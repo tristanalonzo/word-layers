@@ -1,0 +1,432 @@
+<Window x:Class="WordLayers.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:WordLayers.App"
+        Title="Word Layers" Width="1500" Height="940" MinWidth="980" MinHeight="620"
+        Icon="pack://application:,,,/wordlayers.ico"
+        Style="{StaticResource DarkWindow}" WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- toolbar -->
+    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+      <DockPanel Margin="10,0" LastChildFill="True">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Image Source="pack://application:,,,/wordlayers.ico" Width="20" Height="20" Margin="2,0,8,0" />
+          <TextBlock Text="Word Layers" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,14,0" />
+          <Button x:Name="OpenBtn" Click="Open_Click" ToolTip="Choose a project">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Icon}" Data="{StaticResource IcOpen}" Margin="0,0,7,0" />
+              <TextBlock Text="Open…" />
+            </StackPanel>
+          </Button>
+          <ComboBox x:Name="DocBox" Width="180" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Timeline"
+                    SelectionChanged="Doc_Changed" />
+          <Rectangle Width="1" Height="22" Fill="{StaticResource Line}" Margin="12,0" />
+          <Button x:Name="SaveBtn" Style="{StaticResource Primary}" Click="Save_Click" ToolTip="Save to the CapCut project (Ctrl+S)">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Icon}" Data="{StaticResource IcSave}" Margin="0,0,7,0"
+                    Fill="{StaticResource AccentText}" />
+              <TextBlock Text="Save" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="UndoBtn" Style="{StaticResource Tool}" Margin="8,0,0,0" Click="Undo_Click" ToolTip="Undo (Ctrl+Z)">
+            <Path Style="{StaticResource Icon}" Data="{StaticResource IcUndo}" />
+          </Button>
+          <Button x:Name="RedoBtn" Style="{StaticResource Tool}" Click="Redo_Click" ToolTip="Redo (Ctrl+Y)">
+            <Path Style="{StaticResource Icon}" Data="{StaticResource IcRedo}" />
+          </Button>
+          <Rectangle Width="1" Height="22" Fill="{StaticResource Line}" Margin="10,0" />
+          <Button x:Name="RestoreBtn" Style="{StaticResource Tool}" Click="Restore_Click"
+                  ToolTip="Restore backup: put back the files from before the last save">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Icon}" Data="{StaticResource IcRestore}" Margin="0,0,6,0" />
+              <TextBlock Text="Restore backup" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="ReloadBtn" Style="{StaticResource Tool}" Click="Reload_Click" ToolTip="Read the project from disk again">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Icon}" Data="{StaticResource IcReload}" Margin="0,0,6,0" />
+              <TextBlock Text="Reload" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <TextBlock x:Name="StatusText" Text="No project open" Foreground="{StaticResource Dim}"
+                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="16,0,6,0" />
+      </DockPanel>
+    </Border>
+
+    <!-- work area -->
+    <Grid Grid.Row="1" x:Name="Work">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="480" />
+        <ColumnDefinition Width="4" />
+        <ColumnDefinition x:Name="SideCol" Width="340" MinWidth="270" MaxWidth="640" />
+      </Grid.ColumnDefinitions>
+
+      <Grid x:Name="LeftArea">
+        <Grid.RowDefinitions>
+          <RowDefinition x:Name="PreviewRow" Height="360" MinHeight="180" />
+          <RowDefinition Height="4" />
+          <RowDefinition Height="*" MinHeight="170" />
+        </Grid.RowDefinitions>
+
+        <!-- preview and playback bar -->
+        <Grid Background="{StaticResource Stage}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ContentControl x:Name="PreviewHost" Focusable="False" />
+          <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                  Padding="8,4">
+            <DockPanel>
+              <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <Button Style="{StaticResource Tool}" Click="JumpStart_Click" ToolTip="Jump to start (Home)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcStart}" Width="13" Height="13" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="FrameBack_Click" ToolTip="Back one frame (,)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcFrameBack}" Width="13" Height="13" />
+                </Button>
+                <Button x:Name="PlayBtn" Style="{StaticResource Tool}" Click="Play_Click" ToolTip="Play (Space)" Width="40">
+                  <Path x:Name="PlayIcon" Style="{StaticResource Icon}" Data="{StaticResource IcPlay}" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="FrameFwd_Click" ToolTip="Forward one frame (.)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcFrameFwd}" Width="13" Height="13" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="JumpEnd_Click" ToolTip="Jump to end (End)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcEnd}" Width="13" Height="13" />
+                </Button>
+              </StackPanel>
+              <TextBlock x:Name="TimeText" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12.5"
+                         Foreground="{StaticResource Text2}" VerticalAlignment="Center" Margin="12,0,4,0"
+                         Text="00:00.00 / 00:00.00" />
+              <Slider x:Name="Scrub" Minimum="0" Maximum="1" Margin="12,0,0,0" ValueChanged="Scrub_Changed"
+                      ToolTip="Drag to move the playhead" />
+            </DockPanel>
+          </Border>
+          <!-- notices -->
+          <StackPanel x:Name="Toasts" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,58"
+                      IsHitTestVisible="False" Grid.RowSpan="2" />
+        </Grid>
+
+        <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" ResizeDirection="Rows" Cursor="SizeNS"
+                      DragCompleted="Splitter_DragCompleted" />
+
+        <!-- timeline -->
+        <Grid Grid.Row="2" Background="{StaticResource Panel}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Border Grid.ColumnSpan="2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="6,0">
+            <DockPanel>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource Tool}" Click="Cut_Click" ToolTip="Cut the selected clips at the playhead (C)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcCut}" Width="15" Height="15" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="TrimLeft_Click" ToolTip="Trim off everything left of the playhead (Q)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcTrimLeft}" Width="15" Height="15" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="TrimRight_Click" ToolTip="Trim off everything right of the playhead (W)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcTrimRight}" Width="15" Height="15" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="Delete_Click" ToolTip="Delete the selected clips (Delete)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcDelete}" Width="15" Height="15" />
+                </Button>
+                <Rectangle Width="1" Height="18" Fill="{StaticResource Line}" Margin="8,0" />
+                <Button Style="{StaticResource Tool}" Click="ZoomOut_Click" ToolTip="Zoom out (-)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcZoomOut}" Width="15" Height="15" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="ZoomIn_Click" ToolTip="Zoom in (+)">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcZoomIn}" Width="15" Height="15" />
+                </Button>
+                <Button Style="{StaticResource Tool}" Click="Fit_Click" ToolTip="Fit the timeline to the window">
+                  <Path Style="{StaticResource Icon}" Data="{StaticResource IcFit}" Width="14" Height="14" />
+                </Button>
+              </StackPanel>
+              <TextBlock x:Name="SelInfo" Foreground="{StaticResource Dim}" VerticalAlignment="Center"
+                         HorizontalAlignment="Right" Margin="0,0,8,0" />
+            </DockPanel>
+          </Border>
+          <ContentControl x:Name="TimelineHost" Grid.Row="1" Focusable="False" />
+          <ScrollBar x:Name="VScroll" Grid.Row="1" Grid.Column="1" Orientation="Vertical" Scroll="VScroll_Scroll" />
+          <ScrollBar x:Name="HScroll" Grid.Row="2" Orientation="Horizontal" Scroll="HScroll_Scroll" />
+        </Grid>
+      </Grid>
+
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" ResizeDirection="Columns" Cursor="SizeWE"
+                    DragCompleted="Splitter_DragCompleted" />
+
+      <!-- side panel -->
+      <Border Grid.Column="2" Background="{StaticResource Panel}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel x:Name="Side">
+            <Expander x:Name="ActionsSection" Header="ACTIONS" IsExpanded="True">
+              <StackPanel>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="split">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcSplit}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="S" /></Border>
+                    <TextBlock Text="Split into words" />
+                  </DockPanel>
+                </Button>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="layer">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcLayer}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="G" /></Border>
+                    <TextBlock Text="Layer short words" />
+                  </DockPanel>
+                </Button>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="unlayer">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcUnlayer}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="U" /></Border>
+                    <TextBlock Text="Unlayer" />
+                  </DockPanel>
+                </Button>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="lock">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcLock}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="L" /></Border>
+                    <TextBlock Text="Lock / unlock" />
+                  </DockPanel>
+                </Button>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="delete">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcDelete}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="Del" /></Border>
+                    <TextBlock Text="Delete" />
+                  </DockPanel>
+                </Button>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
+                           Text="Actions use the selected clips, or every clip when nothing is selected. Locked clips are skipped." />
+              </StackPanel>
+            </Expander>
+
+            <Expander x:Name="LayeringSection" Header="LAYERING" IsExpanded="True">
+              <StackPanel>
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Short word" />
+                  <TextBox x:Name="ShortBox" Width="56" />
+                  <TextBlock Text="letters or fewer" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </DockPanel>
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Group size" />
+                  <TextBox x:Name="GroupBox" Width="56" />
+                  <TextBlock Text="words at most" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </DockPanel>
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Auto offset" />
+                  <CheckBox x:Name="AutoBox" Style="{StaticResource Switch}" Content="place grouped words apart" />
+                </DockPanel>
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Direction" />
+                  <ComboBox x:Name="DirBox">
+                    <ComboBoxItem Content="Stacked (top to bottom)" Tag="vertical" />
+                    <ComboBoxItem Content="Side by side" Tag="horizontal" />
+                  </ComboBox>
+                </DockPanel>
+                <StackPanel x:Name="VerticalOpts">
+                  <DockPanel Margin="0,4">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Line gap" />
+                    <TextBlock x:Name="GapVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                    <Slider x:Name="GapSlider" Minimum="0" Maximum="3" SmallChange="0.05" LargeChange="0.25" />
+                  </DockPanel>
+                  <DockPanel Margin="0,4">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Side step" />
+                    <TextBlock x:Name="ShiftVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                    <Slider x:Name="ShiftSlider" Minimum="-2" Maximum="2" SmallChange="0.05" LargeChange="0.25" />
+                  </DockPanel>
+                </StackPanel>
+                <DockPanel x:Name="HorizontalOpts" Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Word gap" />
+                  <TextBlock x:Name="WordGapVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                  <Slider x:Name="WordGapSlider" Minimum="-0.5" Maximum="2" SmallChange="0.05" LargeChange="0.25" />
+                </DockPanel>
+                <DockPanel Margin="0,10,0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Preview scale" />
+                  <TextBox x:Name="ScaleBox" Width="56" />
+                </DockPanel>
+                <TextBlock Style="{StaticResource Hint}"
+                           Text="If text looks bigger or smaller here than in CapCut, change Preview scale until they match. It also sets how far apart grouped words are." />
+              </StackPanel>
+            </Expander>
+
+            <Expander x:Name="StyleSection" IsExpanded="True">
+              <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="STYLE" />
+                  <TextBlock x:Name="StyleCount" Margin="8,0,0,0" FontWeight="Normal" />
+                </StackPanel>
+              </Expander.Header>
+              <StackPanel>
+                <StackPanel x:Name="StylePanel">
+                  <DockPanel Margin="0,4">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Font" />
+                    <ComboBox x:Name="FontBox" IsTextSearchEnabled="True" MaxDropDownHeight="420" />
+                  </DockPanel>
+                  <DockPanel Margin="0,4">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Size" />
+                    <app:ColorButton x:Name="ColorBtn" DockPanel.Dock="Right" />
+                    <TextBlock Text="Color" DockPanel.Dock="Right" Foreground="{StaticResource Text2}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox x:Name="SizeBox" Width="64" HorizontalAlignment="Left" />
+                  </DockPanel>
+
+                  <CheckBox x:Name="StrokeOn" Style="{StaticResource Switch}" Content="Stroke" Margin="0,10,0,4" />
+                  <StackPanel x:Name="StrokeOpts" Margin="10,0,0,0">
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Color" Width="86" />
+                      <app:ColorButton x:Name="StrokeColor" HorizontalAlignment="Left" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Thickness" Width="86" />
+                      <TextBlock x:Name="StrokeWidthVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="StrokeWidth" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                  </StackPanel>
+
+                  <CheckBox x:Name="ShadowOn" Style="{StaticResource Switch}" Content="Shadow" Margin="0,10,0,4" />
+                  <StackPanel x:Name="ShadowOpts" Margin="10,0,0,0">
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Color" Width="86" />
+                      <app:ColorButton x:Name="ShadowColor" HorizontalAlignment="Left" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Opacity" Width="86" />
+                      <TextBlock x:Name="ShadowAlphaVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="ShadowAlpha" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Blur" Width="86" />
+                      <TextBlock x:Name="ShadowBlurVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="ShadowBlur" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Distance" Width="86" />
+                      <TextBlock x:Name="ShadowDistVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="ShadowDist" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Angle" Width="86" />
+                      <TextBlock x:Name="ShadowAngleVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="ShadowAngle" Minimum="-180" Maximum="180" />
+                    </DockPanel>
+                  </StackPanel>
+
+                  <DockPanel Margin="0,10,0,4">
+                    <CheckBox x:Name="GlowOn" Style="{StaticResource Switch}" Content="Glow" />
+                    <TextBlock x:Name="GlowName" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  </DockPanel>
+                  <StackPanel x:Name="GlowOpts" Margin="10,0,0,0">
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Color" Width="86" />
+                      <app:ColorButton x:Name="GlowColor" HorizontalAlignment="Left" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Intensity" Width="86" />
+                      <TextBlock x:Name="GlowStrengthVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="GlowStrength" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Range" Width="86" />
+                      <TextBlock x:Name="GlowRangeVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="GlowRange" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                  </StackPanel>
+
+                  <CheckBox x:Name="BgOn" Style="{StaticResource Switch}" Content="Background" Margin="0,10,0,4" />
+                  <StackPanel x:Name="BgOpts" Margin="10,0,0,0">
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Color" Width="86" />
+                      <app:ColorButton x:Name="BgColor" HorizontalAlignment="Left" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Opacity" Width="86" />
+                      <TextBlock x:Name="BgAlphaVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="BgAlpha" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                    <DockPanel Margin="0,4">
+                      <TextBlock Style="{StaticResource RowLabel}" Text="Rounded" Width="86" />
+                      <TextBlock x:Name="BgRadiusVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                      <Slider x:Name="BgRadius" Minimum="0" Maximum="100" />
+                    </DockPanel>
+                  </StackPanel>
+
+                  <DockPanel Margin="0,10,0,4">
+                    <CheckBox x:Name="CurveOn" Style="{StaticResource Switch}" Content="Curve" />
+                    <TextBlock Style="{StaticResource Hint}" Text="not shown in the preview" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  </DockPanel>
+                  <DockPanel x:Name="CurveOpts" Margin="10,4,0,4">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="Strength" Width="86" />
+                    <TextBlock x:Name="CurveAngleVal" Style="{StaticResource Value}" DockPanel.Dock="Right" />
+                    <Slider x:Name="CurveAngle" Minimum="-360" Maximum="360" />
+                  </DockPanel>
+
+                  <DockPanel x:Name="ExtraRow" Margin="0,10,0,0">
+                    <Border Background="{StaticResource Badge}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                      <TextBlock Text="has other effects" Foreground="{StaticResource BadgeText}" FontSize="11" />
+                    </Border>
+                    <TextBlock Style="{StaticResource Hint}" Text="kept as they are, not shown in the preview"
+                               VerticalAlignment="Center" Margin="8,0,0,0" />
+                  </DockPanel>
+                </StackPanel>
+                <UniformGrid Columns="2" Margin="0,14,0,0">
+                  <Button x:Name="CopyStyleBtn" Style="{StaticResource Action}" Margin="0,0,3,0" Click="Act_Click" Tag="copy_style"
+                          ToolTip="Copy style (Ctrl+Shift+C)">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Style="{StaticResource Icon}" Data="{StaticResource IcCopyStyle}" Margin="0,0,8,0" />
+                      <TextBlock Text="Copy style" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="PasteStyleBtn" Style="{StaticResource Action}" Margin="3,0,0,0" Click="Act_Click" Tag="paste_style"
+                          ToolTip="Paste style (Ctrl+Shift+V)">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Style="{StaticResource Icon}" Data="{StaticResource IcPasteStyle}" Margin="0,0,8,0" />
+                      <TextBlock Text="Paste style" />
+                    </StackPanel>
+                  </Button>
+                </UniformGrid>
+                <TextBlock Style="{StaticResource Hint}" Text="Paste style copies a clip's whole look, including effects that have no control here." />
+              </StackPanel>
+            </Expander>
+
+            <Expander x:Name="ClipSection" Header="SELECTED CLIP" IsExpanded="True">
+              <StackPanel x:Name="ClipPanel">
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Text" />
+                  <TextBox x:Name="ClipTextBox" />
+                </DockPanel>
+                <DockPanel Margin="0,4">
+                  <TextBlock Style="{StaticResource RowLabel}" Text="Position" />
+                  <TextBlock Text="X" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <TextBox x:Name="XBox" Width="70" />
+                  <TextBlock Text="Y" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="12,0,6,0" />
+                  <TextBox x:Name="YBox" Width="70" HorizontalAlignment="Left" />
+                </DockPanel>
+                <TextBlock x:Name="ClipInfo" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+              </StackPanel>
+            </Expander>
+
+            <Expander x:Name="KeysSection" Header="KEYS AND MOUSE" IsExpanded="False">
+              <Grid x:Name="KeysGrid">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+              </Grid>
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>
