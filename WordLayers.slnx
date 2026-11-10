@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WordLayers.Engine/WordLayers.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WordLayers.Tests/WordLayers.Tests.csproj" />
+  </Folder>
+</Solution>

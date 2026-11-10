@@ -4,3 +4,8 @@ wordlayers.log
 _wordlayers_backups/
 _wordlayers_state.json
 draft_content.json
+bin/
+obj/
+publish/
+*.user
+.vs/

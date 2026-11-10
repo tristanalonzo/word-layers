@@ -1,0 +1,243 @@
+using System.Text.Json.Nodes;
+using WordLayers.Engine;
+
+namespace WordLayers.Tests;
+
+/// <summary>The Python engine tests, ported one by one.</summary>
+public static class EngineTests
+{
+    public static IEnumerable<(string, Action)> All() =>
+    [
+        ("split_and_layer", SplitAndLayer),
+        ("locks_protect_clips", LocksProtectClips),
+        ("style_effects_and_paste", StyleEffectsAndPaste),
+        ("manual_edits_undo_and_save", ManualEditsUndoAndSave),
+        ("py_float_matches_python", PyFloat),
+        ("move_clips_keeps_spacing_and_tracks", MoveClips),
+        ("cut_at_playhead", Cut),
+        ("trim_left_and_right", Trim),
+        ("horizontal_layering", Horizontal),
+    ];
+
+    static List<string> SplitThree(Editor ed)
+    {
+        ed.Split();
+        return Clips(ed).Select(c => c.Clip.Id).ToList();
+    }
+
+    static ClipView Clip(Editor ed, string id) => Clips(ed).First(c => c.Clip.Id == id).Clip;
+
+    static int TrackOf(Editor ed, string id) => Clips(ed).First(c => c.Clip.Id == id).Track;
+
+    static void MoveClips()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two three", 3));
+        var ids = SplitThree(ed);
+        string a = ids[0], b = ids[1], c = ids[2];
+        var gap = Clip(ed, c).Start - Clip(ed, b).Start;
+
+        ed.MoveClips([b, c], 0, 1);                                   // both up one track, a new one is made
+        Check.Equal(2, ed.View().Tracks.Count, "new track");
+        Check.That(TrackOf(ed, b) == 1 && TrackOf(ed, c) == 1 && TrackOf(ed, a) == 0, "moved up together");
+        Check.Equal(1, ed.CanUndo ? 1 : 0, "undoable");
+
+        ed.MoveClips([b, c], 0, -1);                                  // back down
+        Check.That(TrackOf(ed, b) == 0 && ed.View().Tracks.Count == 1, "back down, empty track removed");
+        ed.MoveClips([b, c], 0, 1);
+        Check.Fail(ed, () => ed.MoveClips([b, c], -500_000, -1), "overlap with a refused");
+        ed.Undo();
+        Check.That(TrackOf(ed, b) == 0, "undo reverts the last move");
+
+        ed.MoveClips([b, c], 2_000_000, 0);
+        Check.Equal(gap, Clip(ed, c).Start - Clip(ed, b).Start, "spacing kept");
+        Check.Throws<EditException>(() => ed.MoveClips([a], -1, 0), "not before zero");
+        Check.Throws<EditException>(() => ed.MoveClips([a], 0, -1), "not below the bottom track");
+        NoOverlaps(ed);
+    }
+
+    static void Cut()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two", 2));
+        var id = Clips(ed)[0].Clip.Id;
+        var r = ed.Cut(null, 600_000);
+        Check.Equal(1, r.Count, "cut count");
+        var all = Clips(ed);
+        Check.Equal(2, all.Count, "two pieces");
+        Check.That(all[0].Clip.Id == id && all[0].Clip.Start == 0 && all[0].Clip.Dur == 600_000, "first piece");
+        Check.That(all[1].Clip.Start == 600_000 && all[1].Clip.Dur == 1_400_000, "second piece");
+        Check.That(all.All(c => c.Clip.Text == "one two"), "text kept");
+        var mats = (JsonObject)ed.Data["materials"]!;
+        Check.Equal(2, ((JsonArray)mats["texts"]!).Count, "own text material");
+        Check.Equal(2, ((JsonArray)mats["material_animations"]!).Count, "own animation material");
+        Check.Equal(0, ed.Cut(null, 600_000).Count, "nothing crosses an existing cut");
+        ed.Lock([id]);
+        Check.Equal(0, ed.Cut([id], 300_000).Count, "locked clip is not cut");
+    }
+
+    static void Trim()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two", 2));
+        var id = Clips(ed)[0].Clip.Id;
+        Check.Equal(1, ed.TrimLeft(null, 500_000), "trim left count");
+        Check.That(Clip(ed, id).Start == 500_000 && Clip(ed, id).End == 2_000_000, "left trimmed");
+        Check.Equal(1, ed.TrimRight(null, 1_500_000), "trim right count");
+        Check.That(Clip(ed, id).Start == 500_000 && Clip(ed, id).End == 1_500_000, "right trimmed");
+        Check.Equal(0, ed.TrimRight(null, 1_900_000), "playhead outside the clip");
+    }
+
+    static void Horizontal()
+    {
+        var ed = new Editor(Fixtures.MakeProject("a bb ccc", 3));
+        ed.Split();
+        ed.SetSettings(Patch("""{"direction": "horizontal", "word_gap": 0.5}"""));
+        Check.Equal(1, ed.Layer(), "one group");
+        var c = Clips(ed).OrderBy(x => x.Clip.Start).Select(x => x.Clip).ToList();
+        Check.That(c.All(x => x.Y == c[0].Y), "one row");
+        Check.That(c[0].X < c[1].X && c[1].X < c[2].X, "left to right");
+        // spacing follows each word's width: centres move by half of each neighbour plus the gap
+        double px = 15 * 5.3, unit = 1920 / 2.0, gap = 0.5 * px / unit;
+        double w(int letters) => letters * px * 0.55 / unit;
+        Check.That(Math.Abs(c[1].X - c[0].X - (w(1) / 2 + gap + w(2) / 2)) < 1e-9, "first spacing");
+        Check.That(Math.Abs(c[2].X - c[1].X - (w(2) / 2 + gap + w(3) / 2)) < 1e-9, "second spacing");
+        Check.That(Math.Abs((c[0].X - w(1) / 2 + c[2].X + w(3) / 2) / 2) < 1e-9, "centred on the base");
+        ed.SetSettings(Patch("""{"direction": "vertical"}"""));
+        c = Clips(ed).OrderBy(x => x.Clip.Start).Select(x => x.Clip).ToList();
+        Check.That(c[0].Y > c[1].Y && c[0].X == 0, "switching back stacks them again");
+    }
+
+    static List<(int Track, ClipView Clip)> Clips(Editor ed) =>
+        ed.View().Tracks.SelectMany((t, i) => t.Clips.Select(c => (i, c))).ToList();
+
+    static void NoOverlaps(Editor ed)
+    {
+        foreach (var t in ed.View().Tracks)
+        {
+            var spans = t.Clips.Select(c => (c.Start, c.End)).Order().ToList();
+            for (var i = 1; i < spans.Count; i++)
+                Check.That(spans[i - 1].End <= spans[i].Start, $"overlap on track {t.Id}");
+        }
+    }
+
+    static JsonObject Patch(string json) => (JsonObject)Json.Parse(json)!;
+
+    static void SplitAndLayer()
+    {
+        var ed = new Editor(Fixtures.MakeProject());
+        Check.Equal(1, ed.Split().Count, "split count");
+        var words = Clips(ed).Select(c => c.Clip.Text).ToList();
+        Check.Equal("this is a test of incredible things", string.Join(" ", words), "words");
+        var spans = Clips(ed).Select(c => (c.Clip.Start, c.Clip.End)).ToList();
+        Check.Equal(0L, spans[0].Start, "first start");
+        Check.Equal(7_000_000L, spans[^1].End, "last end");
+        for (var i = 1; i < spans.Count; i++) Check.Equal(spans[i - 1].End, spans[i].Start, "back to back");
+        Check.Equal(7, Clips(ed).Select(c => c.Clip.Id).Distinct().Count(), "unique ids");
+        var mats = (JsonObject)ed.Data["materials"]!;
+        Check.Equal(7, ((JsonArray)mats["texts"]!).Count, "text materials");
+        Check.Equal(7, ((JsonArray)mats["material_animations"]!).Count, "animation materials");
+
+        ed.SetSettings(Patch("""{"short_max": 4, "group_max": 4}"""));
+        Check.Equal(2, ed.Layer(), "groups made");                   // 5 short words -> 3 + 2
+        var byText = Clips(ed).ToDictionary(c => c.Clip.Text);
+        long End(string w) => byText[w].Clip.End;
+        Check.That(End("this") == End("is") && End("is") == End("a"), "held until the group ends");
+        Check.That(byText["this"].Track == 0 && byText["is"].Track == 1 && byText["a"].Track == 2, "one track higher each");
+        Check.That(byText["incredible"].Clip.Group is null && byText["incredible"].Track == 0, "long word untouched");
+        Check.That(byText["this"].Clip.Y > byText["is"].Clip.Y && byText["is"].Clip.Y > byText["a"].Clip.Y, "stacked down");
+        NoOverlaps(ed);
+
+        ed.Unlayer();
+        Check.That(Clips(ed).All(c => c.Track == 0 && c.Clip.Y == 0), "back on one track");
+        Check.That(Clips(ed).Select(c => (c.Clip.Start, c.Clip.End)).SequenceEqual(spans), "times restored");
+        NoOverlaps(ed);
+    }
+
+    static void LocksProtectClips()
+    {
+        var ed = new Editor(Fixtures.MakeProject());
+        ed.Split();
+        var first = Clips(ed)[0].Clip.Id;
+        ed.Lock([first]);
+        ed.Layer();
+        Check.That(Clips(ed)[0].Clip.Group is null, "locked word left alone");
+        ed.Style(null, Patch("""{"color": "#FF0000", "size": 30}"""));
+        var colors = Clips(ed).ToDictionary(c => c.Clip.Text, c => c.Clip.Style.Color);
+        Check.Equal("#FFFFFF", colors["this"], "locked color");
+        Check.Equal("#FF0000", colors["is"], "styled color");
+        ed.SetSettings(Patch("""{"gap": 2.0}"""));
+        ed.Unlayer();
+        NoOverlaps(ed);
+    }
+
+    static void StyleEffectsAndPaste()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two"));
+        ed.Split();
+        var ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        string a = ids[0], b = ids[1];
+        ed.Style([a], Patch("""
+            {"stroke": {"on": true, "color": "#00FF00", "width": 50},
+             "shadow": {"on": true, "color": "#000000", "alpha": 80, "blur": 30, "distance": 8, "angle": -45}}
+            """));
+        JsonObject Mat(string id)
+        {
+            var seg = ed.Data["tracks"]!.AsArray().OfType<JsonObject>()
+                        .SelectMany(t => t["segments"]!.AsArray().OfType<JsonObject>())
+                        .First(s => Json.AsStr(s["id"]) == id);
+            return ed.Data["materials"]!["texts"]!.AsArray().OfType<JsonObject>()
+                     .First(m => Json.AsStr(m["id"]) == Json.AsStr(seg["material_id"]));
+        }
+        var st = Json.Parse(Json.AsStr(Mat(a)["content"])!)!["styles"]![0]!;
+        Check.That(Math.Abs(Json.AsNum(st["strokes"]![0]!["width"]) - 0.1) < 1e-9, "stroke width");
+        Check.Equal(0.8, Json.AsNum(st["shadows"]![0]!["alpha"]), "shadow alpha");
+        Check.Equal(7L | 8 | 32, Json.AsInt(Mat(a)["check_flag"]), "check flag on");
+        ed.CopyStyle(a);
+        ed.PasteStyle([b]);
+        var vb = Clips(ed).First(c => c.Clip.Id == b).Clip;
+        Check.That(vb.Style.Stroke.On && vb.Style.Shadow.On && vb.Text == "two", "pasted style");
+        ed.Style([a], Patch("""{"stroke": {"on": false}, "shadow": {"on": false}}"""));
+        Check.Equal(7L, Json.AsInt(Mat(a)["check_flag"]), "check flag off");
+    }
+
+    static void ManualEditsUndoAndSave()
+    {
+        var root = Fixtures.MakeProject("one two three");
+        var original = File.ReadAllText(Path.Combine(root, Files.DraftName));
+        var ed = new Editor(root);
+        ed.Split();
+        var ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        string a = ids[0], b = ids[1], c = ids[2];
+        Check.Throws<EditException>(() => ed.SetTime(b, start: 0), "overlap refused");
+        ed.SetTime(b, trackId: "new");
+        Check.Equal(2, ed.View().Tracks.Count, "new track");
+        ed.Undo();
+        Check.Equal(1, ed.View().Tracks.Count, "undo");
+        ed.Redo();
+        ed.NudgePos([b], 0.1, -0.2);
+        ed.SetText(c, "3");
+        ed.Lock([a]);
+        var saved = ed.Save(openOk: true);
+        Check.Equal(2, saved.Files, "files saved");
+        var main = File.ReadAllText(Path.Combine(root, Files.DraftName));
+        Check.That(main == File.ReadAllText(Path.Combine(root, "Timelines", "t1", Files.DraftName)) && main != original,
+                   "mirror written");
+        var again = new Editor(root);
+        Check.That(again.Locks.Contains(a), "lock saved");
+        Check.That(Clips(again).Select(x => x.Clip.Text).ToHashSet().SetEquals(["one", "two", "3"]), "texts saved");
+        Files.RestoreLatestBackup(root);
+        Check.Equal(original, File.ReadAllText(Path.Combine(root, Files.DraftName)), "restored");
+        Check.Equal(0, new Editor(root).Locks.Count, "state restored");
+    }
+
+    static void PyFloat()
+    {
+        // expected values are Python's repr()
+        (double, string)[] cases =
+        [
+            (1.0, "1.0"), (0.1, "0.1"), (-0.0, "-0.0"), (1e-05, "1e-05"), (0.0001, "0.0001"), (1.5e-05, "1.5e-05"),
+            (1e16, "1e+16"), (1234567890123456.0, "1234567890123456.0"), (12345678901234567.0, "1.2345678901234568e+16"),
+            (0.30000000000000004, "0.30000000000000004"), (100.0, "100.0"), (-2.5, "-2.5"), (1e22, "1e+22"),
+            (123.456, "123.456"), (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"),
+        ];
+        foreach (var (v, want) in cases) Check.Equal(want, Json.PyFloat(v), $"repr({v})");
+    }
+}
