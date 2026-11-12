@@ -854,7 +854,7 @@ public partial class MainWindow : Window
             case Key.C: _ = Act("cut"); return;
             case Key.Q: _ = Act("trim_left"); return;
             case Key.W: _ = Act("trim_right"); return;
-            case Key.Delete or Key.Back: _ = Act("delete"); return;
+            case Key.D or Key.Delete or Key.Back: _ = Act("delete"); return;
             case Key.Escape: _s.ClearSelection(); return;
             case Key.Space: TogglePlay(); return;
             case Key.OemPlus or Key.Add: _timeline.Zoom(1.4); return;

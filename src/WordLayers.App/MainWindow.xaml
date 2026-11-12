@@ -139,7 +139,7 @@
                 <Button Style="{StaticResource Tool}" Click="TrimRight_Click" ToolTip="Trim off everything right of the playhead (W)">
                   <Path Style="{StaticResource Icon}" Data="{StaticResource IcTrimRight}" Width="15" Height="15" />
                 </Button>
-                <Button Style="{StaticResource Tool}" Click="Delete_Click" ToolTip="Delete the selected clips (Delete)">
+                <Button Style="{StaticResource Tool}" Click="Delete_Click" ToolTip="Delete the selected clips (D or Delete)">
                   <Path Style="{StaticResource Icon}" Data="{StaticResource IcDelete}" Width="15" Height="15" />
                 </Button>
                 <Rectangle Width="1" Height="18" Fill="{StaticResource Line}" Margin="8,0" />
@@ -203,7 +203,7 @@
                 <Button Style="{StaticResource Action}" Click="Act_Click" Tag="delete">
                   <DockPanel>
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IcDelete}" Margin="0,0,10,0" />
-                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="Del" /></Border>
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="D" /></Border>
                     <TextBlock Text="Delete" />
                   </DockPanel>
                 </Button>
