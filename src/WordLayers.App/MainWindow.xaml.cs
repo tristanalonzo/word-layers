@@ -359,7 +359,7 @@ public partial class MainWindow : Window
         SetText(XBox, first is null ? "" : Num(first.X, "0.###"));
         SetText(YBox, first is null ? "" : Num(first.Y, "0.###"));
         ClipInfo.Text = one is not null
-            ? $"{one.Start / 1e6:0.00}s to {one.End / 1e6:0.00}s" + (one.Locked ? " · locked" : "") + (one.Group is not null ? " · in a layered group" : "")
+            ? $"{one.Start / 1e6:0.00}s to {one.End / 1e6:0.00}s" + (one.Locked ? " · locked" : "") + (one.Hidden ? " · disabled" : "") + (one.Group is not null ? " · in a layered group" : "")
             : first is not null ? "Position shows the first selected clip. Changing it moves all selected clips by the same amount."
             : "Select a clip.";
         _updating = false;
@@ -612,6 +612,15 @@ public partial class MainWindow : Window
                 if (ok && r is not null) Toast($"{(r.Locked ? "Locked" : "Unlocked")} {Plural(r.Count, "clip")}.", ToastKind.Ok);
                 break;
             }
+            case "visible":
+            {
+                if (sel.Count == 0) { Toast("Select the clips to disable first."); break; }
+                var (ok, r) = await Do(ed => ed.SetVisible(sel));
+                if (ok && r is not null)
+                    Toast(r.Count > 0 ? $"{(r.Visible ? "Enabled" : "Disabled")} {Plural(r.Count, "clip")}." : "Locked clips cannot be disabled.",
+                          r.Count > 0 ? ToastKind.Ok : ToastKind.Info);
+                break;
+            }
             case "delete":
                 if (sel.Count > 0) await Do(ed => ed.Delete(sel));
                 break;
@@ -851,6 +860,7 @@ public partial class MainWindow : Window
             case Key.G: _ = Act("layer"); return;
             case Key.U: _ = Act("unlayer"); return;
             case Key.L: _ = Act("lock"); return;
+            case Key.V: _ = Act("visible"); return;
             case Key.C: _ = Act("cut"); return;
             case Key.Q: _ = Act("trim_left"); return;
             case Key.W: _ = Act("trim_right"); return;

@@ -17,7 +17,7 @@ public sealed record StyleView(
 
 public sealed record ClipView(
     string Id, long Start, long Dur, string Text, double X, double Y, double Scale, double Rot,
-    bool Locked, string? Group, StyleView Style)
+    bool Locked, string? Group, StyleView Style, bool Hidden = false)
 {
     public long End => Start + Dur;
 }
@@ -81,4 +81,5 @@ public sealed record ProjectView(
 
 public sealed record SplitResult(int Count, IReadOnlyList<string> Ids);
 public sealed record LockResult(bool Locked, int Count);
+public sealed record VisibleResult(bool Visible, int Count);
 public sealed record SaveResult(string Backup, int Files);

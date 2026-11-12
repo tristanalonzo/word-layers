@@ -41,7 +41,7 @@ public sealed partial class Editor
                     Json.ToFloat(Json.ObjOrEmpty(clip["scale"])["y"], 1.0),
                     Json.ToFloat(clip["rotation"], 0.0),
                     _locks.Contains(id), groupOf.GetValueOrDefault(id),
-                    StyleOf(content, mat, s, index)));
+                    StyleOf(content, mat, s, index), IsHidden(s)));
             }
             tracks.Add(new TrackView(Json.AsStr(t["id"]), clips));
         }
@@ -465,6 +465,28 @@ public sealed partial class Editor
             gone.AddRange(Json.Strings(seg["extra_material_refs"]));
         }
         DropMaterials(gone);
+    });
+
+    /// <summary>
+    /// CapCut's disable/enable: the segment's own "visible" field (CapCut 9.7.1 sets it to false and changes
+    /// nothing else; seen by comparing a draft saved with one text clip enabled and then disabled).
+    /// </summary>
+    static bool IsHidden(JsonObject seg) => seg["visible"] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.False;
+
+    /// <summary>Disable or enable clips. With no value: enable if all are disabled, else disable. Locked clips are skipped.</summary>
+    public VisibleResult SetVisible(IEnumerable<string>? ids, bool? value = null, string? coalesce = null) => Run(coalesce, () =>
+    {
+        var segs = Segs();
+        var chosen = Pick(ids, segs);
+        chosen.ExceptWith(_locks);
+        var v = value ?? (chosen.Count > 0 && chosen.All(sid => IsHidden(segs[sid].Seg)));
+        foreach (var sid in chosen)
+        {
+            var seg = segs[sid].Seg;
+            if (v && seg["visible"] is null) continue;  // no field means visible; do not add one
+            seg["visible"] = v;
+        }
+        return new VisibleResult(v, chosen.Count);
     });
 
     /// <summary>Lock or unlock clips. With no value: unlock if all are locked, else lock.</summary>

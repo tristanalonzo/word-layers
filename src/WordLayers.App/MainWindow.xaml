@@ -200,6 +200,13 @@
                     <TextBlock Text="Lock / unlock" />
                   </DockPanel>
                 </Button>
+                <Button Style="{StaticResource Action}" Click="Act_Click" Tag="visible">
+                  <DockPanel>
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IcEye}" Margin="0,0,10,0" />
+                    <Border Style="{StaticResource Key}" DockPanel.Dock="Right"><TextBlock Text="V" /></Border>
+                    <TextBlock Text="Disable / enable" />
+                  </DockPanel>
+                </Button>
                 <Button Style="{StaticResource Action}" Click="Act_Click" Tag="delete">
                   <DockPanel>
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IcDelete}" Margin="0,0,10,0" />

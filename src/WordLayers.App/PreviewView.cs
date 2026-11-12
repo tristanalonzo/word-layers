@@ -101,7 +101,7 @@ public sealed class PreviewView : FrameworkElement
         {
             foreach (var c in t.Clips)
             {
-                if (!(c.Start <= _s.Playhead && _s.Playhead < c.End)) continue;
+                if (c.Hidden || !(c.Start <= _s.Playhead && _s.Playhead < c.End)) continue;
                 DrawClip(c, view, k, clip);
             }
         }

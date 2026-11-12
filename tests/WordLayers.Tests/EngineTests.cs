@@ -17,7 +17,39 @@ public static class EngineTests
         ("cut_at_playhead", Cut),
         ("trim_left_and_right", Trim),
         ("horizontal_layering", Horizontal),
+        ("disable_and_enable", DisableEnable),
     ];
+
+    static JsonObject Seg(Editor ed, string id) =>
+        ((JsonArray)ed.Data["tracks"]!).OfType<JsonObject>()
+            .SelectMany(t => ((JsonArray)t["segments"]!).OfType<JsonObject>())
+            .First(s => Json.AsStr(s["id"]) == id);
+
+    static void DisableEnable()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two three", 3));
+        var ids = SplitThree(ed);
+        string a = ids[0], b = ids[1], c = ids[2];
+        var noField = Seg(ed, a)["visible"] is null;
+
+        var r = ed.SetVisible([a, b]);
+        Check.That(!r.Visible && r.Count == 2, "disables when any is enabled");
+        Check.That(Clip(ed, a).Hidden && Clip(ed, b).Hidden && !Clip(ed, c).Hidden, "view shows which are disabled");
+        Check.Equal("false", Seg(ed, a)["visible"]!.ToJsonString(), "CapCut's visible field is written as false");
+
+        Check.That(!ed.SetVisible([a, c]).Visible, "mixed selection disables");
+        r = ed.SetVisible([a, b, c]);
+        Check.That(r.Visible && !Clip(ed, a).Hidden && !Clip(ed, c).Hidden, "all disabled, so enables");
+        if (noField) Check.That(Seg(ed, a)["visible"] is JsonValue v && v.ToJsonString() == "true", "enabled clips read true");
+
+        ed.SetVisible([b]);
+        ed.Undo();
+        Check.That(!Clip(ed, b).Hidden, "undo re-enables");
+
+        ed.Lock([c]);
+        Check.Equal(0, ed.SetVisible([c]).Count, "locked clip is skipped");
+        Check.That(!Clip(ed, c).Hidden, "locked clip stays enabled");
+    }
 
     static List<string> SplitThree(Editor ed)
     {

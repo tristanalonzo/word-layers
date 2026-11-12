@@ -322,7 +322,8 @@ public sealed class TimelineView : FrameworkElement
         var rect = new Rect(x, rowTop + 4, width, Row - 9);
         var selected = _s.Selection.Contains(c.Id);
         var fill = c.Locked ? LockedBrush : (_hover == c.Id || ghost ? ClipHiBrush : ClipBrush);
-        if (ghost) dc.PushOpacity(0.85);
+        var dim = ghost || c.Hidden;
+        if (dim) dc.PushOpacity(c.Hidden ? 0.4 : 0.85);
         dc.DrawRoundedRectangle(fill, selected ? SelPen : null, rect, 5, 5);
         dc.PushClip(new RectangleGeometry(rect, 5, 5));
         if (c.Group is not null) dc.DrawRectangle(GroupBrush(c.Group), null, new Rect(rect.X, rect.Y, 3, rect.Height));
@@ -345,7 +346,7 @@ public sealed class TimelineView : FrameworkElement
             dc.Pop();
         }
         dc.Pop();
-        if (ghost) dc.Pop();
+        if (dim) dc.Pop();
     }
 
     // ---------------------------------------------------------------- hit testing
