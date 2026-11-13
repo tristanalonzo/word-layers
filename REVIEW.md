@@ -11,11 +11,16 @@ draft file showed the format. "Assumed" means it is a best guess.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Splitting a clip into word clips | Confirmed in CapCut | Opened and displayed correctly |
+| Disabling a clip (`V`) | Confirmed in CapCut | Only the segment's own `visible` changes, as in two copies of a real draft (enabled and disabled) |
+| Cut and trim (`C`, `Q`, `W`) | Assumed | Cut copies the clip the same way Split does; not yet opened in CapCut |
+| Moving clips between tracks | Assumed | Uses the same new-track format as layering; not yet opened in CapCut |
+| Side-by-side layering | Assumed | Only clip positions change; not yet opened in CapCut |
 | Stroke, shadow, background, curve | Format confirmed | Written output matches a CapCut-made file; not yet opened in CapCut |
 | Glow | Format confirmed | Copied from a real glow effect; not yet opened in CapCut |
 | New text tracks for layers | Format confirmed | `track_render_index` follows track order in a real 3-track file |
+| Numbers in the file | Confirmed by tests | Numbers the tool does not change keep their original text; the golden tests check this |
 | Font change by file path | Assumed | CapCut's own fonts may also need `font_id` / `font_resource_id` |
-| Preview text size | Assumed | Size-to-pixel factor is a guess; calibrate once |
+| Preview text size | Assumed | Size-to-pixel factor is a guess; set Preview scale once |
 | Saving while CapCut is on its home screen | Assumed | Expected to re-read on open; not tested |
 | `Timelines` copies | Assumed | Treated as mirrors of the main file when ids match |
 | Background style number | Assumed | Only style `2` has been seen |
@@ -38,7 +43,7 @@ opened" row and record the result here.
 - **A mirror that differs in its clip ids is treated as a separate
   timeline.** The user then edits only one of them, and it is unclear which
   one CapCut loads.
-- **`_tidy` renumbers `render_index` on every text track after any edit,**
+- **Render order is renumbered on every text track after any edit,**
   including tracks the user never touched. CapCut itself leaves stale values
   there, so this is probably harmless, but it is more change than needed.
 - **Empty text tracks are removed after every edit.** CapCut does the same,
@@ -49,11 +54,11 @@ opened" row and record the result here.
   crash between files leaves the main file and its mirrors out of step. The
   backup still allows recovery.
 
-### Splitting
+### Splitting and cutting
 
 - **Keyframes are not handled.** A clip with keyframes (`common_keyframes`,
-  `keyframe_refs`) is copied to every word with the original keyframe times,
-  which will be wrong.
+  `keyframe_refs`) is copied to every word, or to both halves of a cut,
+  with the original keyframe times, which will be wrong.
 - **Time is divided evenly.** Word length and the audio are ignored. Clips
   from auto captions carry real word timings (`words.start_time`), which are
   currently ignored.
@@ -75,15 +80,16 @@ opened" row and record the result here.
   of the next.
 - **Adjacent means within 1.5 frames.** Clips with a slightly larger gap are
   never grouped.
-- **Line spacing uses the first word's font size.** Groups with mixed sizes
-  will be spaced unevenly.
+- **Stacked layout uses the first word's font size for line spacing.**
+  Groups with mixed sizes will be spaced unevenly.
+- **Side-by-side layout measures words from the font file.** Stroke, letter
+  spacing and kerning are ignored. If the font file is missing, each letter
+  counts as 0.55 of the font size, so spacing can be off.
 - **Group memory lives in a side file keyed by clip id**
   (`_wordlayers_state.json`). If clips are split, deleted or re-created in
   CapCut, locks and groups can silently disappear or point at nothing.
 - **Unlayer restores the end times saved at layering.** If a clip was
   trimmed by hand afterwards, unlayer undoes that trim.
-- **Words are stacked top to bottom only.** Right-to-left or side-by-side
-  layouts need manual placement. Planned: section 6, item 2.
 
 ### Styles
 
@@ -97,26 +103,26 @@ opened" row and record the result here.
   load.
 - **Only one glow type is remembered,** the first one the tool ever sees.
 - **Glow, background and shadow offsets are not exposed.**
-- **Font list:** `.ttc` collections are skipped, the scan stops at 1,500
-  fonts, and names come from a minimal font-file reader that can fail on
-  unusual fonts (it then falls back to the file name).
+- **Font list:** only `.ttf` and `.otf` files are listed (`.ttc` collections
+  are skipped), and the scan stops at 1,500 fonts.
 
 ### Window
 
-- **Unsaved work is lost if the window is closed and the confirmation is
-  accepted.** The server stops a few seconds later. There is no autosave.
-- **The whole timeline is rebuilt after every edit.** Fine for hundreds of
-  clips; likely slow for several thousand.
+- **Lock does not protect against everything.** Locked clips are skipped by
+  split, layer, cut, trim, disable and style changes, but delete, dragging,
+  edge trimming, nudging and text edits still change them.
+- **Edits on large projects are not instant.** With 12,000 clips (30 MB),
+  one edit plus refresh takes about 240 ms; the target was 150 ms. Most of
+  it is the full copy of the draft kept for undo.
 - **Undo keeps up to 50 full copies of the draft in memory.** Large projects
-  (tens of MB) will use a lot of memory and make each edit slower.
+  (tens of MB) will use a lot of memory.
 - **Settings changes are not part of undo,** although the re-layout they
   trigger is.
 - **After an undo back to the saved state the project still shows as
   unsaved.**
-- **Dragging moves one clip at a time.** Several clips can only be moved
-  together with the arrow keys. Planned: section 6, item 1.
-- **Two windows on the same project** will overwrite each other. Nothing
-  prevents opening a second one.
+- **Two windows on the same project** are not prevented. A save is refused
+  when the file changed on disk since it was opened, so the second save
+  asks first, but nothing merges the two.
 - **Preview gaps:** no video frame, no curve, no letter spacing, no
   automatic line wrapping, no animation. Stroke, shadow and glow sizes are
   approximate.
@@ -137,36 +143,25 @@ opened" row and record the result here.
   conflicts with the backup folder).
 - Drop-frame frame rates (29.97, 59.94) and frame snapping.
 - A draft that CapCut is writing at the moment the tool reads it.
-- Python started from the Microsoft Store (the `.pyw` association can
-  differ).
-- A computer with neither Edge nor Chrome (falls back to the default
-  browser, which adds tabs and an address bar).
 
 ## 4. Security and privacy
 
-- **The window is a local web page.** The server listens on `127.0.0.1` on a
-  random port. Every request needs a random token, and the `Host` header is
-  checked to stop other websites reaching it.
-- **The token is in the page address.** It can end up in browser history.
-  It is only valid while the app is running, but moving it out of the
-  address would be cleaner.
-- **The font endpoint reads files by path.** It is limited to font file
-  types and local drives; network paths are refused, because opening one
-  could leak Windows login hashes to a remote machine. It can still read any
-  font-typed file on the computer. Limiting it to known font folders would
-  be tighter.
+- **No server and no network.** The window calls the engine directly.
+  Nothing listens on a port, and the tool never contacts the internet.
+- **Font files are read by path from the draft.** Only `.ttf` and `.otf`
+  files on local drives are opened. Network paths are refused, because
+  opening one could leak Windows login hashes to a remote machine.
 - **Draft files are treated as data, never as code.** Still, a draft from
-  someone else is untrusted input: its font paths and text reach the page.
-  Clip text is inserted as text, not HTML. Keep it that way.
+  someone else is untrusted input: its font paths and text reach the
+  window. Keep treating them as plain data.
 - **"Open" accepts any folder path** and will write a backup folder and
   state file there when saving.
 - **Draft files contain personal data:** a device id, a hashed MAC address
   and the Windows user name inside paths. Never commit a real
   `draft_content.json` or a backup folder. `.gitignore` already excludes
   them; test fixtures must be made up.
-- **No network access.** The tool never contacts the internet and has no
-  third-party packages, so there is no supply-chain exposure beyond Python
-  itself.
+- **No third-party packages.** Only the .NET SDK and WPF, so there is no
+  supply-chain exposure beyond .NET itself.
 - **Backups pile up inside the project folder** and are never pruned. They
   can be uploaded by cloud sync or shared along with the project by
   accident.
@@ -183,58 +178,22 @@ opened" row and record the result here.
   bypass CapCut's export rules.
 - **Client work:** always try a new feature on a duplicate of the project
   first. Backups protect the draft file, not media or other project files.
-- **Windows only for now.** The project folder location, the process check
-  and the window launcher are Windows-specific. macOS needs its own paths.
-- **Installing Python is a barrier** for other editors. A packaged `.exe`
-  removes it.
+- **Windows only.** WPF, the project folder location and the process check
+  are Windows-specific. macOS would need a different window toolkit.
+- **The exe is about 140 MB** because it carries .NET with it. It is not
+  code-signed, so Windows SmartScreen may warn on first start.
 - **No licence file yet.** Pick one before others use or contribute.
 - **The name includes "CapCut".** That is a trademark; a neutral name avoids
   takedown trouble.
 
 ## 6. Requested changes
 
-Reported after using the tool on real projects (2026-11-10). These need
-action before the items in section 7. All are window changes (`ui.html`,
-plus `wordlayers.pyw` for the icon) except where noted.
+Reported after using the tool on real projects (2026-11-10). Done in the C#
+version: dragging the whole selection, side-by-side layering, collapsible
+side panel, `C` / `Q` / `W` keys, resizable panels, icons, playback bar and
+app icon. Still open:
 
-1. **Move every selected clip when dragging.** In the timeline, dragging a
-   clip moves only the clip under the cursor, even when several are
-   selected (`set_time` is sent for one id). Dragging should move the whole
-   selection by the same time offset, keeping their spacing, and move them
-   between tracks together. Needs an engine call that moves several clips
-   in one undo step, with overlap checks for each.
-2. **Horizontal word spacing when layering.** Auto offset stacks group words
-   on separate lines (`_line_step`, `_layout_group` in `engine.py`). "Side
-   step" only slants that stack; there is no way to place words side by
-   side. Add a direction setting (vertical, horizontal) and a word gap that
-   uses each word's width, not the first word's font size.
-3. **Collapsible, less cramped side panel.** The right panel is one long
-   312px column of sections (Actions, Layering, Style, Selected clip, Keys
-   and mouse). Each section should collapse like CapCut's panels, remember
-   its open state, and have more room between controls.
-4. **CapCut-style cut and trim keys.**
-   - `C`: cut the selected clips at the playhead (a new engine operation;
-     there is no plain cut yet, only "Split into words").
-   - `Q`: trim off everything left of the playhead in the selected clips.
-   - `W`: trim off everything right of the playhead in the selected clips.
-
-   Add them to the "Keys and mouse" list. `S` (split into words) and
-   `Ctrl+Shift+C` (copy style) stay as they are.
-5. **Resizable panels.** The preview, timeline and side panel have fixed
-   sizes (`grid-template-columns:1fr 312px`, timeline row `300px`). Add drag
-   handles between them, remember the sizes, and make the timeline the
-   largest area by default.
-6. **Icons.** Buttons are text only (Play, −, +, Fit, the action list, the
-   style toggles). Add simple inline SVG icons with the text kept as a
-   tooltip or label, so tools are easier to find.
-7. **Playback bar.** There is only a Play button and a time readout. Add a
-   scrub slider under the preview with current time and total length, plus
-   jump to start and end, frame step buttons, and keep it in sync with the
-   playhead.
-8. **App icon.** The page sets an empty favicon (`<link rel="icon"
-   href="data:,">`), so the app window and taskbar show a blank or browser
-   icon. Add an icon to the page and to the launcher shortcut.
-9. **Screenshots in the README.** The repository has no images. Add a
+1. **Screenshots in the README.** The repository has no images. Add a
    screenshot of the main window and a short before/after of a layered
    group. Take them from a made-up or throwaway project so no real paths,
    names or device data show.
@@ -253,15 +212,12 @@ plus `wordlayers.pyw` for the icon) except where noted.
    colour automatically.
 6. **Layering presets** that save a whole set of settings and styles by
    name.
-7. **Ripple move and visible snap guides** in the timeline (multi-clip drag
-   is in section 6).
+7. **Ripple move and visible snap guides** in the timeline.
 8. **Backup pruning** (keep the last N) and a backup list to restore from.
 9. **Autosave of unsaved edits** to a recovery file.
 10. **Curve and letter spacing in the preview;** a still video frame as the
     preview background.
-11. **Keyframe support** when splitting.
+11. **Keyframe support** when splitting and cutting.
 12. **Tests that drive the window,** plus a Windows run in GitHub Actions.
-13. **Split `engine.py` into modules** (files, text, layering, style) and
-    add type hints.
-14. **Packaging** as a single `.exe` so Python is not required.
-15. **Smaller undo snapshots** (store only what changed).
+13. **Smaller undo snapshots** (store only what changed). This is also the
+    main fix for edit speed on large projects.

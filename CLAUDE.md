@@ -40,20 +40,39 @@ committer, and any push that contains either.
 ## Project
 
 A desktop tool that edits CapCut project files (`draft_content.json`) to make
-word-by-word captions. Windows, CapCut desktop 9.7.1.
+word-by-word captions. Windows, CapCut desktop 9.7.1. C# on .NET 10, with a
+WPF window.
 
-- `engine.py`: all reading and editing of the draft. No UI code. Every
-  edit is a method on `Editor` wrapped with `@op` (undo, rollback on error).
-- `wordlayers.pyw`: local HTTP server on 127.0.0.1 plus the window launcher.
-  Translates requests from the page into `Editor` calls.
-- `ui.html`: the whole window: timeline, preview canvas, side panels.
-- `test_engine.py`: engine tests on a made-up draft. Run `python test_engine.py`.
+- `src/WordLayers.Engine/`: all reading and editing of the draft. No UI
+  code. Every edit is a method on `Editor` that goes through `Run` (undo,
+  rollback on error, marks the project unsaved).
+  - `Editor.cs`: loading, saving, undo and the `Run` wrapper.
+  - `Editor.Ops.cs`, `Editor.Style.cs`, `Editor.Timeline.cs`: the edits.
+  - `Json.cs`: reading and writing JSON while keeping key order, unknown
+    fields and the original text of numbers.
+  - `Files.cs`: project files, backups, restore, the CapCut process check.
+  - `Settings.cs`, `Text.cs`, `View.cs`: settings, text helpers, and the
+    read-only view the window draws from.
+- `src/WordLayers.App/`: the WPF window. `MainWindow` (toolbar, side
+  panels, keys), `TimelineView`, `PreviewView`, `Session` (runs engine calls
+  off the UI thread), `Dialogs`, `FontCatalog`. No draft editing here; the
+  window only calls `Editor`.
+- `tests/WordLayers.Tests/`: engine tests, golden tests and a benchmark.
+  Run `dotnet run --project tests/WordLayers.Tests` (add `-- --bench` for
+  timings).
+- `tests/fixtures/*.golden.json`: made-up drafts with the expected output of
+  each step. They were made by the Python version and are the evidence that
+  the C# engine writes the same files.
 - `REVIEW.md`: known limits, risks and planned work. Read it before changing
   how drafts are written.
 
+The Python version (`engine.py`, `wordlayers.pyw`, `ui.html`,
+`test_engine.py`, `tools/make_golden.py`) stays until the C# app has been
+checked in CapCut, then it is removed. Don't change it.
+
 ## Rules for changes
 
-- Standard library only. No packages, no build step.
+- .NET SDK and WPF only. No NuGet packages, no test framework package.
 - CapCut's format is undocumented. Change what gets written only when a real
   draft file shows the format, and say which file showed it.
 - Copy unknown fields through untouched. Never drop keys the tool does not
@@ -62,6 +81,12 @@ word-by-word captions. Windows, CapCut desktop 9.7.1.
   backup.
 - Never commit a real `draft_content.json`. It contains device identifiers
   and local paths. Tests build their own draft.
-- Run `python test_engine.py` before every commit.
+- If a change is meant to alter the written output, update the golden
+  fixtures on purpose and say why. Otherwise they must still pass unchanged.
+- Close CapCut before running the tests. The restore test fails while
+  CapCut is open.
+- Run `dotnet run --project tests/WordLayers.Tests` and
+  `python test_engine.py` before every commit, while the Python version is
+  still here.
 - Commit messages: short, imperative, plain. Example: `Fix overlap when
   unlayering a locked clip`.
