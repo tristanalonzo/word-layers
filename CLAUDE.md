@@ -61,14 +61,10 @@ WPF window.
   Run `dotnet run --project tests/WordLayers.Tests` (add `-- --bench` for
   timings).
 - `tests/fixtures/*.golden.json`: made-up drafts with the expected output of
-  each step. They were made by the Python version and are the evidence that
-  the C# engine writes the same files.
+  each step. They were made by the old Python version and are the evidence
+  that the C# engine writes the same files. Nothing regenerates them.
 - `REVIEW.md`: known limits, risks and planned work. Read it before changing
   how drafts are written.
-
-The Python version (`engine.py`, `wordlayers.pyw`, `ui.html`,
-`test_engine.py`, `tools/make_golden.py`) stays until the C# app has been
-checked in CapCut, then it is removed. Don't change it.
 
 ## Rules for changes
 
@@ -81,12 +77,11 @@ checked in CapCut, then it is removed. Don't change it.
   backup.
 - Never commit a real `draft_content.json`. It contains device identifiers
   and local paths. Tests build their own draft.
-- If a change is meant to alter the written output, update the golden
-  fixtures on purpose and say why. Otherwise they must still pass unchanged.
+- If a change is meant to alter the written output, edit the expected
+  results in the golden fixtures by hand and say why. Otherwise they must
+  still pass unchanged.
 - Close CapCut before running the tests. The restore test fails while
   CapCut is open.
-- Run `dotnet run --project tests/WordLayers.Tests` and
-  `python test_engine.py` before every commit, while the Python version is
-  still here.
+- Run `dotnet run --project tests/WordLayers.Tests` before every commit.
 - Commit messages: short, imperative, plain. Example: `Fix overlap when
   unlayering a locked clip`.

@@ -12,9 +12,9 @@ draft file showed the format. "Assumed" means it is a best guess.
 | --- | --- | --- |
 | Splitting a clip into word clips | Confirmed in CapCut | Opened and displayed correctly |
 | Disabling a clip (`V`) | Confirmed in CapCut | Only the segment's own `visible` changes, as in two copies of a real draft (enabled and disabled) |
-| Cut and trim (`C`, `Q`, `W`) | Assumed | Cut copies the clip the same way Split does; not yet opened in CapCut |
-| Moving clips between tracks | Assumed | Uses the same new-track format as layering; not yet opened in CapCut |
-| Side-by-side layering | Assumed | Only clip positions change; not yet opened in CapCut |
+| Cut and trim (`C`, `Q`, `W`) | Confirmed in CapCut | Cut copies the clip the same way Split does |
+| Moving clips between tracks | Confirmed in CapCut | Uses the same new-track format as layering |
+| Side-by-side layering | Confirmed in CapCut | Only clip positions change |
 | Stroke, shadow, background, curve | Format confirmed | Written output matches a CapCut-made file; not yet opened in CapCut |
 | Glow | Format confirmed | Copied from a real glow effect; not yet opened in CapCut |
 | New text tracks for layers | Format confirmed | `track_render_index` follows track order in a real 3-track file |

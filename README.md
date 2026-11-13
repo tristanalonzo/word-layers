@@ -78,8 +78,4 @@ After cloning, turn on the repository's git hooks once:
 
     git config core.hooksPath .githooks
 
-The older Python version (`wordlayers.pyw`, `engine.py`, `ui.html`) is still
-in the repository and will be removed once the C# version has been checked
-in CapCut.
-
 Known limits and planned work are in `REVIEW.md`.

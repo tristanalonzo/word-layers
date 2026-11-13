@@ -10,7 +10,7 @@ namespace WordLayers.Tests;
 /// </summary>
 public static class GoldenTests
 {
-    // same order as make_golden.py: the glow template remembered by one case is seen by later ones
+    // the order the fixtures were made in: the glow template remembered by one case is seen by later ones
     static readonly string[] Cases = ["basic", "multistyle", "glow", "unknown_fields"];
 
     public static IEnumerable<(string, Action)> All() =>
