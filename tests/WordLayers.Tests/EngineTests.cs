@@ -19,6 +19,7 @@ public static class EngineTests
         ("trim_left_and_right", Trim),
         ("horizontal_layering", Horizontal),
         ("disable_and_enable", DisableEnable),
+        ("undo_redo_restore_every_edit", UndoRedoRestoreEveryEdit),
     ];
 
     static JsonObject Seg(Editor ed, string id) =>
@@ -337,5 +338,105 @@ public static class EngineTests
         Check.Fail(ed, () => ed.SetTime(a, dur: 500_000), "SetTime on a locked clip");
         Check.Equal(origStart, Clip(ed, a).Start, "locked clip start unchanged after refused SetTime");
         Check.Equal(origDur, Clip(ed, a).Dur, "locked clip duration unchanged after refused SetTime");
+    }
+
+    static void UndoRedoRestoreEveryEdit()
+    {
+        string State(Editor ed)
+        {
+            var locks = string.Join(",", ed.Locks.Order(StringComparer.Ordinal));
+            var groups = string.Join(",",
+                ed.Groups.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                         .Select(kv => kv.Key + ":" + kv.Value.ToJson().ToJsonString()));
+            return Json.Dumps(ed.Data) + "|" + locks + "|" + groups;
+        }
+
+        void RoundTrip(Editor ed, string name, Action edit)
+        {
+            var before = State(ed);
+            edit();
+            var after = State(ed);
+            Check.That(before != after, name + " changed something");
+            ed.Undo();
+            Check.Equal(before, State(ed), name + " undo");
+            ed.Redo();
+            Check.Equal(after, State(ed), name + " redo");
+        }
+
+        var ed = new Editor(Fixtures.MakeProject("one two three four five six", 6));
+
+        // Split
+        RoundTrip(ed, "Split", () => ed.Split());
+        var ids = Clips(ed).Select(cl => cl.Clip.Id).ToList();
+        string a = ids[0], b = ids[1], c = ids[2], d = ids[3], e = ids[4], f = ids[5];
+
+        // Layer
+        ed.SetSettings(Patch("""{"short_max": 5, "group_max": 3}"""));
+        RoundTrip(ed, "Layer", () => ed.Layer());
+
+        // Relayout (after changing layout settings while groups exist)
+        ed.SetSettings(Patch("""{"direction": "horizontal", "word_gap": 0.5}"""));
+        var grouped = Clips(ed).First(cl => cl.Clip.Group is not null).Clip.Id;
+        ed.NudgePos([grouped], 0.2, 0.2);
+        RoundTrip(ed, "Relayout", () => ed.Relayout());
+
+        // Unlayer
+        RoundTrip(ed, "Unlayer", () => ed.Unlayer());
+
+        // Style
+        RoundTrip(ed, "Style", () => ed.Style([a, b], Patch("""{"color": "#FF0000", "size": 25}""")));
+
+        // CopyStyle then PasteStyle (only PasteStyle goes through RoundTrip)
+        ed.CopyStyle(a);
+        RoundTrip(ed, "PasteStyle", () => ed.PasteStyle([c, d]));
+
+        // SetTime (move and trim)
+        RoundTrip(ed, "SetTime move", () => ed.SetTime(f, start: Clip(ed, f).Start + 100_000));
+        RoundTrip(ed, "SetTime trim", () => ed.SetTime(f, dur: Clip(ed, f).Dur - 50_000));
+
+        // ShiftTime
+        RoundTrip(ed, "ShiftTime", () => ed.ShiftTime([e, f], 200_000));
+
+        // NudgePos
+        RoundTrip(ed, "NudgePos", () => ed.NudgePos([a, b], 0.1, -0.05));
+
+        // SetText
+        RoundTrip(ed, "SetText", () => ed.SetText(c, "changed"));
+
+        // Delete
+        RoundTrip(ed, "Delete", () => ed.Delete([d]));
+        ids = Clips(ed).Select(cl => cl.Clip.Id).ToList();
+        a = ids[0]; b = ids[1]; c = ids[2]; e = ids[3]; f = ids[4];
+
+        // SetVisible
+        RoundTrip(ed, "SetVisible", () => ed.SetVisible([e]));
+
+        // Lock
+        RoundTrip(ed, "Lock", () => ed.Lock([c]));
+
+        // MoveClips (time move and track move that creates a new track)
+        RoundTrip(ed, "MoveClips time", () => ed.MoveClips([f], 300_000, 0));
+        RoundTrip(ed, "MoveClips track", () => ed.MoveClips([b], 0, 1));
+
+        // Cut (playhead strictly inside a clip)
+        var midA = Clip(ed, a).Start + Clip(ed, a).Dur / 2;
+        RoundTrip(ed, "Cut", () => ed.Cut([a], midA));
+        ids = Clips(ed).Select(cl => cl.Clip.Id).ToList();
+        b = ids.First(id => Clip(ed, id).Text == "two");
+
+        // TrimLeft (playhead strictly inside a clip)
+        var trimLeftPos = Clip(ed, b).Start + 100_000;
+        RoundTrip(ed, "TrimLeft", () => ed.TrimLeft([b], trimLeftPos));
+
+        // TrimRight (playhead strictly inside a clip)
+        var trimRightPos = Clip(ed, b).End - 100_000;
+        RoundTrip(ed, "TrimRight", () => ed.TrimRight([b], trimRightPos));
+
+        // Rollback on error keeps locks and groups
+        ed.Layer();
+        Check.That(ed.Locks.Count > 0 && ed.Groups.Count > 0, "rollback check has a lock and a group");
+        var stateBeforeFail = State(ed);
+        Check.Throws<EditException>(() => ed.MoveClips(null, -10_000_000, 0), "move before timeline start");
+        Check.Equal(stateBeforeFail, State(ed), "rollback on error unchanged");
     }
 }
