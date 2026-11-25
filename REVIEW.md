@@ -179,9 +179,9 @@ opened" row and record the result here.
   are Windows-specific. macOS would need a different window toolkit.
 - **The exe is about 140 MB** because it carries .NET with it. It is not
   code-signed, so Windows SmartScreen may warn on first start.
-- **No licence file yet.** Pick one before others use or contribute.
-- **The name includes "CapCut".** That is a trademark; a neutral name avoids
-  takedown trouble.
+- **CapCut is a trademark.** The tool is called Word Layers and mentions
+  CapCut only to say what it works with. Keep it that way, along with the
+  "not affiliated" note in the README.
 
 ## 6. Requested changes
 

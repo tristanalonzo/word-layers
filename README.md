@@ -1,8 +1,8 @@
-# CapCut Word Layers
+# Word Layers
 
-A small window for CapCut desktop projects that turns a text clip into
-word-by-word captions: one clip per word, short words stacked into layers,
-with a timeline you can edit by hand.
+Word-by-word captions for CapCut desktop projects. A small window that
+turns a text clip into one clip per word, stacks short words into layers,
+and gives you a timeline you can edit by hand.
 
 Built and tested against CapCut desktop 9.7.1 on Windows. CapCut's project
 format is undocumented, so other versions may behave differently.
@@ -79,3 +79,7 @@ After cloning, turn on the repository's git hooks once:
     git config core.hooksPath .githooks
 
 Known limits and planned work are in `REVIEW.md`.
+
+## Licence
+
+MIT. See `LICENSE`.
