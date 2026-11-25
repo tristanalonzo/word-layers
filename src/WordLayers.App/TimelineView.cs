@@ -244,6 +244,7 @@ public sealed class TimelineView : FrameworkElement
             foreach (var id in moving)
             {
                 if (_s.Clip(id) is not { } c) continue;
+                if (c.Locked) continue;  // locked clips stay in place
                 var track = _s.TrackOf(id) + (_toNew ? TrackCount - _s.TrackOf(_primary!.Id) : _dTrack);
                 var top = track >= n ? RulerH - ScrollY : RowTop(DisplayRow(track));
                 DrawClip(dc, c, c.Start + _dt, c.Dur, top, ghost: true);
@@ -441,6 +442,7 @@ public sealed class TimelineView : FrameworkElement
         if (_mode is Mode.PendingClip or Mode.PendingEmpty)
         {
             if ((p - _down).Length < 4) return;
+            if (_mode == Mode.PendingClip && _primary?.Locked == true) return;
             _mode = _mode == Mode.PendingEmpty ? Mode.Marquee : _edge switch { "l" => Mode.TrimLeft, "r" => Mode.TrimRight, _ => Mode.Move };
         }
         var c = _primary;
@@ -449,7 +451,7 @@ public sealed class TimelineView : FrameworkElement
         {
             case Mode.Move when c is not null:
             {
-                var moving = _s.Selection;
+                var moving = _s.Selection.Where(id => _s.Clip(id)?.Locked != true).ToHashSet();
                 var start = Snap(c.Start + dt, moving);
                 var end = Snap(c.Start + dt + c.Dur, moving);   // let the right edge snap too
                 if (Math.Abs(end - (c.Start + dt + c.Dur)) < Math.Abs(start - (c.Start + dt))) start = end - c.Dur;

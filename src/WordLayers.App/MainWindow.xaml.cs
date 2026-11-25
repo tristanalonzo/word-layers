@@ -47,9 +47,9 @@ public partial class MainWindow : Window
         _s.PlayheadChanged += RenderTime;
         _timeline.ScrollChanged += SyncScrollBars;
         _timeline.SizeChanged += (_, _) => SyncScrollBars();
-        _timeline.MoveRequested += (ids, dt, dTrack) => _ = Do(ed => ed.MoveClips(ids, dt, dTrack));
+        _timeline.MoveRequested += (ids, dt, dTrack) => _ = DoSkippingLocked(ids, ed => ed.MoveClips(ids, dt, dTrack));
         _timeline.TrimRequested += (id, start, dur) => _ = Do(ed => ed.SetTime(id, start, dur));
-        _preview.NudgeRequested += (ids, dx, dy) => _ = Do(ed => ed.NudgePos(ids, dx, dy));
+        _preview.NudgeRequested += (ids, dx, dy) => _ = DoSkippingLocked(ids, ed => ed.NudgePos(ids, dx, dy));
 
         WirePanels();
         BuildKeysList();
@@ -133,6 +133,16 @@ public partial class MainWindow : Window
     }
 
     Task<(bool Ok, bool Value)> Do(Action<Editor> op, bool quiet = false) => Do(ed => { op(ed); return true; }, quiet);
+
+    async Task DoSkippingLocked(IReadOnlyCollection<string> ids, Func<Editor, int> op)
+    {
+        var (ok, n) = await Do(op);
+        if (ok && n < ids.Count)
+        {
+            var skipped = ids.Count - n;
+            Toast($"Left {Plural(skipped, "locked clip")} alone.", ToastKind.Info);
+        }
+    }
 
     async Task OpenProject(string path, int doc)
     {
@@ -540,7 +550,7 @@ public partial class MainWindow : Window
                 if (ids.Count == 0 || _s.Clip(ids[0]) is not { } first || !TryNum(box.Text, out var value)) return;
                 var d = value - (axis == 'x' ? first.X : first.Y);
                 if (Math.Abs(d) < 1e-9) return;
-                _ = Do(ed => ed.NudgePos(ids, axis == 'x' ? d : 0, axis == 'y' ? d : 0));
+                _ = DoSkippingLocked(ids, ed => ed.NudgePos(ids, axis == 'x' ? d : 0, axis == 'y' ? d : 0));
             });
         }
     }
@@ -622,7 +632,7 @@ public partial class MainWindow : Window
                 break;
             }
             case "delete":
-                if (sel.Count > 0) await Do(ed => ed.Delete(sel));
+                if (sel.Count > 0) await DoSkippingLocked(sel, ed => ed.Delete(sel));
                 break;
             case "copy_style":
             {
@@ -879,14 +889,14 @@ public partial class MainWindow : Window
                 var (dx, dy) = key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, 1), _ => (0, -1) };
                 if (alt)
                 {
-                    if (sel.Count > 0) _ = Do(ed => ed.NudgePos(sel, dx * 0.01 * big, dy * 0.01 * big, "nudge"));
+                    if (sel.Count > 0) _ = DoSkippingLocked(sel, ed => ed.NudgePos(sel, dx * 0.01 * big, dy * 0.01 * big, "nudge"));
                 }
                 else if (dx != 0)
                 {
                     if (sel.Count > 0)
                     {
                         var delta = (long)Math.Round(dx * big * _s.Frame);
-                        _ = Do(ed => ed.MoveClips(sel, delta, 0, "shift"));
+                        _ = DoSkippingLocked(sel, ed => ed.MoveClips(sel, delta, 0, "shift"));
                     }
                     else Step(dx * big);
                 }

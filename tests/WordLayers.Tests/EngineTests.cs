@@ -10,6 +10,7 @@ public static class EngineTests
     [
         ("split_and_layer", SplitAndLayer),
         ("locks_protect_clips", LocksProtectClips),
+        ("locked_clips_resist_manual_edits", LockedClipsResistManualEdits),
         ("style_effects_and_paste", StyleEffectsAndPaste),
         ("manual_edits_undo_and_save", ManualEditsUndoAndSave),
         ("py_float_matches_python", PyFloat),
@@ -271,5 +272,70 @@ public static class EngineTests
             (123.456, "123.456"), (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"),
         ];
         foreach (var (v, want) in cases) Check.Equal(want, Json.PyFloat(v), $"repr({v})");
+    }
+
+    static void LockedClipsResistManualEdits()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two three", 3));
+        var ids = SplitThree(ed);
+        string a = ids[0], b = ids[1], c = ids[2];
+        ed.Lock([a]);
+
+        // Delete: locked clip stays, unlocked is removed
+        var n = ed.Delete([a, b]);
+        Check.Equal(1, n, "delete count");
+        Check.That(Clips(ed).Any(x => x.Clip.Id == a), "locked clip still present after delete");
+        Check.That(!Clips(ed).Any(x => x.Clip.Id == b), "unlocked clip was deleted");
+        ed.Undo();
+
+        // NudgePos: locked clip stays in place, unlocked moves
+        var origX = Clip(ed, a).X;
+        var origY = Clip(ed, a).Y;
+        var bOrigX = Clip(ed, b).X;
+        n = ed.NudgePos([a, b], 0.1, 0.2);
+        Check.Equal(1, n, "nudge count");
+        Check.That(Math.Abs(Clip(ed, a).X - origX) < 1e-9 && Math.Abs(Clip(ed, a).Y - origY) < 1e-9, "locked clip position unchanged");
+        Check.That(Math.Abs(Clip(ed, b).X - (bOrigX + 0.1)) < 1e-9, "unlocked clip moved");
+        ed.Undo();
+
+        // ShiftTime: locked clip stays in time, unlocked moves
+        var origStart = Clip(ed, a).Start;
+        var cOrigStart = Clip(ed, c).Start;
+        n = ed.ShiftTime([a, c], 500_000);
+        Check.Equal(1, n, "shift count");
+        Check.Equal(origStart, Clip(ed, a).Start, "locked clip start unchanged");
+        Check.Equal(cOrigStart + 500_000, Clip(ed, c).Start, "unlocked clip shifted");
+        ed.Undo();
+
+        // locked clip blocks others from overlapping it
+        var delta = Clip(ed, a).Start - Clip(ed, b).Start;
+        Check.Fail(ed, () => ed.ShiftTime([a, b], delta), "unlocked clip cannot move onto a locked one");
+
+        // MoveClips: locked clip stays, unlocked moves
+        var origTrack = TrackOf(ed, a);
+        n = ed.MoveClips([a, b], 0, 1);
+        Check.Equal(1, n, "move count");
+        Check.Equal(origTrack, TrackOf(ed, a), "locked clip track unchanged");
+        Check.Equal(1, TrackOf(ed, b), "unlocked clip moved to new track");
+        ed.Undo();
+
+        // MoveClips with time delta
+        n = ed.MoveClips([a, c], 300_000, 0);
+        Check.Equal(1, n, "move with time delta count");
+        Check.Equal(origStart, Clip(ed, a).Start, "locked clip time unchanged");
+        Check.That(Math.Abs(Clip(ed, a).X - origX) < 1e-9, "locked clip X unchanged");
+        Check.That(Math.Abs(Clip(ed, a).Y - origY) < 1e-9, "locked clip Y unchanged");
+        ed.Undo();
+
+        // SetText: locked clip refuses
+        var origText = Clip(ed, a).Text;
+        Check.Fail(ed, () => ed.SetText(a, "changed"), "SetText on a locked clip");
+        Check.Equal(origText, Clip(ed, a).Text, "locked clip text unchanged after refused SetText");
+
+        // SetTime: locked clip refuses
+        var origDur = Clip(ed, a).Dur;
+        Check.Fail(ed, () => ed.SetTime(a, dur: 500_000), "SetTime on a locked clip");
+        Check.Equal(origStart, Clip(ed, a).Start, "locked clip start unchanged after refused SetTime");
+        Check.Equal(origDur, Clip(ed, a).Dur, "locked clip duration unchanged after refused SetTime");
     }
 }

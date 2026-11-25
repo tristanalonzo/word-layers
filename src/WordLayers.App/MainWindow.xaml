@@ -215,7 +215,7 @@
                   </DockPanel>
                 </Button>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
-                           Text="Actions use the selected clips, or every clip when nothing is selected. Locked clips are skipped." />
+                           Text="Actions use the selected clips, or every clip when nothing is selected. Locked clips are never changed." />
               </StackPanel>
             </Expander>
 

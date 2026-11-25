@@ -113,7 +113,7 @@ public sealed class PreviewView : FrameworkElement
         var selected = _s.Selection.Contains(c.Id);
         var px = st.Size * view.Settings.PreviewScale * Math.Min(view.CanvasW, view.CanvasH) / 1080 * c.Scale * k;
         if (px <= 0.5) return;
-        var off = selected && _dragging ? _offset : new Vector();
+        var off = selected && _dragging && !c.Locked ? _offset : new Vector();
         var cx = _canvas.X + _canvas.Width / 2 + (c.X + off.X) * _canvas.Width / 2;
         var cy = _canvas.Y + _canvas.Height / 2 - (c.Y + off.Y) * _canvas.Height / 2;
 
@@ -209,10 +209,14 @@ public sealed class PreviewView : FrameworkElement
             return;
         }
         if (!_s.Selection.Contains(hit.Id)) _s.Select([hit.Id]);
-        _down = p;
-        _dragging = true;
-        _offset = new Vector();
-        CaptureMouse();
+        var clip = _s.Clip(hit.Id);
+        if (clip is not null && !clip.Locked)
+        {
+            _down = p;
+            _dragging = true;
+            _offset = new Vector();
+            CaptureMouse();
+        }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

@@ -108,9 +108,6 @@ opened" row and record the result here.
 
 ### Window
 
-- **Lock does not protect against everything.** Locked clips are skipped by
-  split, layer, cut, trim, disable and style changes, but delete, dragging,
-  edge trimming, nudging and text edits still change them.
 - **Edits on large projects are not instant.** With 12,000 clips (30 MB),
   one edit plus refresh takes about 240 ms; the target was 150 ms. Most of
   it is the full copy of the draft kept for undo.
