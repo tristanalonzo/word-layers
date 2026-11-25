@@ -187,11 +187,12 @@ public sealed partial class Editor
     Snapshot TakeSnapshot() =>
         new((JsonObject)Data.DeepClone(), [.. _locks], _groups.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()));
 
-    void Restore(Snapshot s)
+    /// <summary>Take ownership of the snapshot's objects; it must not be used again after this.</summary>
+    void Adopt(Snapshot s)
     {
-        Data = (JsonObject)s.Data.DeepClone();
-        _locks = [.. s.Locks];
-        _groups = s.Groups.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+        Data = s.Data;
+        _locks = s.Locks;
+        _groups = s.Groups;
     }
 
     /// <summary>Run an edit: undoable, rolled back on error, marks the project unsaved.</summary>
@@ -206,7 +207,7 @@ public sealed partial class Editor
         }
         catch
         {
-            Restore(snap);
+            Adopt(snap);
             throw;
         }
         var now = Stopwatch.GetTimestamp();
@@ -232,9 +233,10 @@ public sealed partial class Editor
     public void Undo()
     {
         if (_undo.Count == 0) return;
-        _redo.Add(TakeSnapshot());
-        Restore(_undo[^1]);
+        _redo.Add(new Snapshot(Data, _locks, _groups));
+        var snap = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
+        Adopt(snap);
         Dirty = true;
         _lastKey = null;
     }
@@ -242,9 +244,10 @@ public sealed partial class Editor
     public void Redo()
     {
         if (_redo.Count == 0) return;
-        _undo.Add(TakeSnapshot());
-        Restore(_redo[^1]);
+        _undo.Add(new Snapshot(Data, _locks, _groups));
+        var snap = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
+        Adopt(snap);
         Dirty = true;
         _lastKey = null;
     }
