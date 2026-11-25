@@ -109,10 +109,16 @@ opened" row and record the result here.
 ### Window
 
 - **Edits on large projects are not instant.** With 12,000 clips (30 MB),
-  one edit plus refresh takes about 240 ms; the target was 150 ms. Most of
-  it is the full copy of the draft kept for undo.
-- **Undo keeps up to 50 full copies of the draft in memory.** Large projects
-  (tens of MB) will use a lot of memory.
+  a nudge plus refresh takes about 105 to 130 ms (it was about 200 ms;
+  the target is 150 ms), with occasional spikes to about 250 ms. Undo and
+  redo take under 1 ms (they were about 150 ms). What is left is mostly the
+  tidy-up after each edit (25 to 50 ms) and building the view (70 to 95 ms).
+  Split, layer, unlayer, cut, trim, style, paste style and delete still copy
+  the whole draft before the edit (about 60 to 75 ms on this project).
+- **Undo can keep up to 50 full copies of the draft in memory.** Nudge,
+  move, edge trim, text edits, lock and disable keep only the clips they
+  touch, but the edits listed above keep a full copy each. Large projects
+  (tens of MB) can still use a lot of memory.
 - **Settings changes are not part of undo,** although the re-layout they
   trigger is.
 - **After an undo back to the saved state the project still shows as
@@ -216,5 +222,7 @@ app icon. Still open:
     preview background.
 11. **Keyframe support** when splitting and cutting.
 12. **Tests that drive the window,** plus a Windows run in GitHub Actions.
-13. **Smaller undo snapshots** (store only what changed). This is also the
-    main fix for edit speed on large projects.
+13. **Smaller undo records for the remaining edits** (split, layer, cut,
+    trim, style, delete). The frequent small edits already keep only what
+    they touch. Next speed targets: the tidy-up after each edit and
+    building the view.

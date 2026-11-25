@@ -379,86 +379,101 @@ public sealed partial class Editor
 
     /// <summary>Move or trim one clip. trackId may be another text track or "new". Locked clips are refused.</summary>
     public void SetTime(string segId, long? start = null, long? dur = null, string? trackId = null,
-                        string? coalesce = null) => Run(coalesce, () =>
+                        string? coalesce = null)
     {
         var segs = Segs();
         if (!segs.TryGetValue(segId, out var entry)) throw new EditException("That clip no longer exists.");
         if (_locks.Contains(segId)) throw new EditException("This clip is locked. Unlock it first (L).");
-        var (track, seg) = entry;
-        var tr = Range(seg);
-        var s = Math.Max(0, start ?? Json.AsInt(tr["start"]));
-        var d = Math.Max((long)Frame, dur ?? Json.AsInt(tr["duration"]));
-        JsonObject target;
-        if (trackId == "new") target = NewTextTrack(track);
-        else if (trackId is null || trackId == Json.AsStr(track["id"])) target = track;
-        else target = TextTracks().FirstOrDefault(t => Json.AsStr(t["id"]) == trackId)
-                      ?? throw new EditException("That track no longer exists.");
-        if (!Free(target, s, s + d, [segId])) throw new EditException("Clips on the same track cannot overlap.");
-        tr["start"] = Json.Int(s);
-        tr["duration"] = Json.Int(d);
-        if (seg["source_timerange"] is JsonObject src) src["duration"] = Json.Int(d);
-        MoveToTrack(seg, track, target);
-    });
+        RunSmall(coalesce, [entry.Seg], [], () =>
+        {
+            var (track, seg) = entry;
+            var tr = Range(seg);
+            var s = Math.Max(0, start ?? Json.AsInt(tr["start"]));
+            var d = Math.Max((long)Frame, dur ?? Json.AsInt(tr["duration"]));
+            JsonObject target;
+            if (trackId == "new") target = NewTextTrack(track);
+            else if (trackId is null || trackId == Json.AsStr(track["id"])) target = track;
+            else target = TextTracks().FirstOrDefault(t => Json.AsStr(t["id"]) == trackId)
+                          ?? throw new EditException("That track no longer exists.");
+            if (!Free(target, s, s + d, [segId])) throw new EditException("Clips on the same track cannot overlap.");
+            tr["start"] = Json.Int(s);
+            tr["duration"] = Json.Int(d);
+            if (seg["source_timerange"] is JsonObject src) src["duration"] = Json.Int(d);
+            MoveToTrack(seg, track, target);
+        });
+    }
 
     /// <summary>Slide several clips together along the timeline. Locked clips are skipped. Returns the number of clips actually moved.</summary>
-    public int ShiftTime(IEnumerable<string>? ids, long delta, string? coalesce = null) => Run(coalesce, () =>
+    public int ShiftTime(IEnumerable<string>? ids, long delta, string? coalesce = null)
     {
         var segs = Segs();
         var moving = Pick(ids, segs);
         moving.ExceptWith(_locks);
-        foreach (var sid in moving)
-            if (SegStart(segs[sid].Seg) + delta < 0) throw new EditException("Cannot move before the start of the timeline.");
-        foreach (var sid in moving)
-            Range(segs[sid].Seg)["start"] = Json.Int(SegStart(segs[sid].Seg) + delta);
-        foreach (var sid in moving)
+        var touchedSegs = moving.Select(sid => segs[sid].Seg).ToList();
+        return RunSmall(coalesce, touchedSegs, [], () =>
         {
-            var (track, seg) = segs[sid];
-            if (!Free(track, SegStart(seg), SegEnd(seg), moving))
-                throw new EditException("Clips on the same track cannot overlap.");
-        }
-        return moving.Count;
-    });
+            foreach (var sid in moving)
+                if (SegStart(segs[sid].Seg) + delta < 0) throw new EditException("Cannot move before the start of the timeline.");
+            foreach (var sid in moving)
+                Range(segs[sid].Seg)["start"] = Json.Int(SegStart(segs[sid].Seg) + delta);
+            foreach (var sid in moving)
+            {
+                var (track, seg) = segs[sid];
+                if (!Free(track, SegStart(seg), SegEnd(seg), moving))
+                    throw new EditException("Clips on the same track cannot overlap.");
+            }
+            return moving.Count;
+        });
+    }
 
     /// <summary>Move clips on screen. Locked clips are skipped. Returns the number of clips actually moved.</summary>
-    public int NudgePos(IEnumerable<string>? ids, double dx, double dy, string? coalesce = null) => Run(coalesce, () =>
+    public int NudgePos(IEnumerable<string>? ids, double dx, double dy, string? coalesce = null)
     {
         var segs = Segs();
         var chosen = Pick(ids, segs);
         chosen.ExceptWith(_locks);
-        foreach (var (sid, (_, seg)) in segs)
+        var touchedSegs = chosen.Select(sid => segs[sid].Seg).ToList();
+        return RunSmall(coalesce, touchedSegs, [], () =>
         {
-            if (!chosen.Contains(sid)) continue;
-            var (x, y) = Pos(seg);
-            SetPos(seg, x + dx, y + dy);
-        }
-        return chosen.Count;
-    });
+            foreach (var (sid, (_, seg)) in segs)
+            {
+                if (!chosen.Contains(sid)) continue;
+                var (x, y) = Pos(seg);
+                SetPos(seg, x + dx, y + dy);
+            }
+            return chosen.Count;
+        });
+    }
 
     /// <summary>Change a clip's text. Locked clips are refused.</summary>
-    public void SetText(string segId, string text, string? coalesce = null) => Run(coalesce, () =>
+    public void SetText(string segId, string text, string? coalesce = null)
     {
         var segs = Segs();
         text = Strip(text);
         if (!segs.TryGetValue(segId, out var entry) || text.Length == 0) throw new EditException("Text cannot be empty.");
         if (_locks.Contains(segId)) throw new EditException("This clip is locked. Unlock it first (L).");
         var mat = Json.AsStr(entry.Seg["material_id"]) is { } mid ? Texts().GetValueOrDefault(mid) : null;
-        var content = mat is { Count: > 0 } ? ReadContent(mat) : null;
-        if (content is null) throw new EditException("This clip's text cannot be edited here.");
-        var old = Json.AsStr(content["text"])!;
-        var styles = (content["styles"] as JsonArray ?? []).Where(ValidRange).Cast<JsonObject>().ToList();
-        var measure = DetectUnit(old, styles);
-        content["text"] = text;
-        if (styles.Count > 0)
+        if (mat is null) throw new EditException("This clip's text cannot be edited here.");
+        RunSmall(coalesce, [], [mat], () =>
         {
-            styles[0]["range"] = new JsonArray(Json.Int(0), Json.Int(measure(text)));
-            var keep = styles[0];
-            Json.Detach(keep);
-            content["styles"] = new JsonArray(keep);
-        }
-        mat!["content"] = Json.Dumps(content);
-        foreach (var key in mat.Select(kv => kv.Key).ToList())
-            if (key != "content" && old.Length > 0 && Json.AsStr(mat[key]) == old) mat[key] = text;
-    });
+            var content = mat is { Count: > 0 } ? ReadContent(mat) : null;
+            if (content is null) throw new EditException("This clip's text cannot be edited here.");
+            var old = Json.AsStr(content["text"])!;
+            var styles = (content["styles"] as JsonArray ?? []).Where(ValidRange).Cast<JsonObject>().ToList();
+            var measure = DetectUnit(old, styles);
+            content["text"] = text;
+            if (styles.Count > 0)
+            {
+                styles[0]["range"] = new JsonArray(Json.Int(0), Json.Int(measure(text)));
+                var keep = styles[0];
+                Json.Detach(keep);
+                content["styles"] = new JsonArray(keep);
+            }
+            mat!["content"] = Json.Dumps(content);
+            foreach (var key in mat.Select(kv => kv.Key).ToList())
+                if (key != "content" && old.Length > 0 && Json.AsStr(mat[key]) == old) mat[key] = text;
+        });
+    }
 
     /// <summary>Remove clips. Locked clips are skipped. Returns the number of clips actually deleted.</summary>
     public int Delete(IEnumerable<string>? ids, string? coalesce = null) => Run(coalesce, () =>
@@ -485,28 +500,35 @@ public sealed partial class Editor
     static bool IsHidden(JsonObject seg) => seg["visible"] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.False;
 
     /// <summary>Disable or enable clips. With no value: enable if all are disabled, else disable. Locked clips are skipped.</summary>
-    public VisibleResult SetVisible(IEnumerable<string>? ids, bool? value = null, string? coalesce = null) => Run(coalesce, () =>
+    public VisibleResult SetVisible(IEnumerable<string>? ids, bool? value = null, string? coalesce = null)
     {
         var segs = Segs();
         var chosen = Pick(ids, segs);
         chosen.ExceptWith(_locks);
-        var v = value ?? (chosen.Count > 0 && chosen.All(sid => IsHidden(segs[sid].Seg)));
-        foreach (var sid in chosen)
+        var touchedSegs = chosen.Select(sid => segs[sid].Seg).ToList();
+        return RunSmall(coalesce, touchedSegs, [], () =>
         {
-            var seg = segs[sid].Seg;
-            if (v && seg["visible"] is null) continue;  // no field means visible; do not add one
-            seg["visible"] = v;
-        }
-        return new VisibleResult(v, chosen.Count);
-    });
+            var v = value ?? (chosen.Count > 0 && chosen.All(sid => IsHidden(segs[sid].Seg)));
+            foreach (var sid in chosen)
+            {
+                var seg = segs[sid].Seg;
+                if (v && seg["visible"] is null) continue;
+                seg["visible"] = v;
+            }
+            return new VisibleResult(v, chosen.Count);
+        });
+    }
 
     /// <summary>Lock or unlock clips. With no value: unlock if all are locked, else lock.</summary>
-    public LockResult Lock(IEnumerable<string>? ids, bool? value = null, string? coalesce = null) => Run(coalesce, () =>
+    public LockResult Lock(IEnumerable<string>? ids, bool? value = null, string? coalesce = null)
     {
         var chosen = Pick(ids, Segs());
-        var v = value ?? !(chosen.Count > 0 && chosen.IsSubsetOf(_locks));
-        if (v) _locks.UnionWith(chosen);
-        else _locks.ExceptWith(chosen);
-        return new LockResult(v, chosen.Count);
-    });
+        return RunSmall(coalesce, [], [], () =>
+        {
+            var v = value ?? !(chosen.Count > 0 && chosen.IsSubsetOf(_locks));
+            if (v) _locks.UnionWith(chosen);
+            else _locks.ExceptWith(chosen);
+            return new LockResult(v, chosen.Count);
+        });
+    }
 }

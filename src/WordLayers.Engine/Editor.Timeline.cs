@@ -11,12 +11,14 @@ public sealed partial class Editor
     /// text tracks up (positive) or down (negative). New tracks are added on top when needed.
     /// Locked clips are skipped. Returns the number of clips actually moved.
     /// </summary>
-    public int MoveClips(IEnumerable<string>? ids, long deltaTime, int trackDelta = 0, string? coalesce = null) =>
-        Run(coalesce, () =>
+    public int MoveClips(IEnumerable<string>? ids, long deltaTime, int trackDelta = 0, string? coalesce = null)
+    {
+        var segs = Segs();
+        var moving = Pick(ids, segs);
+        moving.ExceptWith(_locks);
+        var touchedSegs = moving.Select(sid => segs[sid].Seg).ToList();
+        return RunSmall(coalesce, touchedSegs, [], () =>
         {
-            var segs = Segs();
-            var moving = Pick(ids, segs);
-            moving.ExceptWith(_locks);
             if (moving.Count == 0) return 0;
             var textTracks = TextTracks();
             var plan = new List<(JsonObject Seg, JsonObject From, int To)>();
@@ -40,6 +42,7 @@ public sealed partial class Editor
                     throw new EditException("Clips on the same track cannot overlap.");
             return moving.Count;
         });
+    }
 
     /// <summary>Clips that cross `at` (strictly inside), not locked, in timeline order.</summary>
     List<(JsonObject Track, JsonObject Seg)> Crossing(IEnumerable<string>? ids, long at)

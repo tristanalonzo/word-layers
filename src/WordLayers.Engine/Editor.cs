@@ -57,15 +57,29 @@ public sealed partial class Editor
     readonly Dictionary<string, string> _hashes;
     HashSet<string> _locks = [];
     Dictionary<string, Group> _groups = [];
-    readonly List<Snapshot> _undo = [], _redo = [];
+    readonly List<IUndoEntry> _undo = [], _redo = [];
     string? _lastKey;
     long _lastTicks;
     Clipboard? _clipboard;
     JsonObject? _glowSaved;
     readonly bool _triIsIndex;
 
-    sealed record Snapshot(JsonObject Data, HashSet<string> Locks, Dictionary<string, Group> Groups);
+    interface IUndoEntry { }
+    sealed record Snapshot(JsonObject Data, HashSet<string> Locks, Dictionary<string, Group> Groups) : IUndoEntry;
     sealed record Clipboard(JsonObject Style, JsonObject Fields, JsonObject? Glow);
+
+    sealed class Patch : IUndoEntry
+    {
+        public Dictionary<JsonObject, JsonObject> Segs { get; init; } = [];
+        public Dictionary<JsonObject, JsonObject> Mats { get; init; } = [];
+        public List<JsonNode?> Tracks { get; init; } = [];
+        public Dictionary<JsonObject, List<JsonNode?>> SegLists { get; init; } = [];
+        public Dictionary<JsonObject, (bool HasRender, JsonNode? Render, bool HasTrack, JsonNode? Track)> Indexes { get; set; } = [];
+        public bool HadDuration { get; set; }
+        public JsonNode? Duration { get; set; }
+        public HashSet<string> Locks { get; init; } = [];
+        public Dictionary<string, Group> Groups { get; init; } = [];
+    }
 
     public Editor(string project, int docIndex = 0, Settings? settings = null)
     {
@@ -195,10 +209,90 @@ public sealed partial class Editor
         _groups = s.Groups;
     }
 
+    Patch Capture(IReadOnlyCollection<JsonObject> touchedSegs, IReadOnlyCollection<JsonObject> touchedMats)
+    {
+        var patch = new Patch
+        {
+            Segs = touchedSegs.ToDictionary(s => s, s => (JsonObject)s.DeepClone()),
+            Mats = touchedMats.ToDictionary(m => m, m => (JsonObject)m.DeepClone()),
+            Tracks = [.. TracksArr()],
+            Locks = [.. _locks],
+            Groups = _groups.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+        };
+        var allSegs = new Dictionary<JsonObject, (bool, JsonNode?, bool, JsonNode?)>(ReferenceEqualityComparer.Instance);
+        foreach (var t in TracksArr().OfType<JsonObject>())
+        {
+            if (t["segments"] is not JsonArray sa) continue;
+            foreach (var s in sa.OfType<JsonObject>())
+            {
+                var hasRi = s.ContainsKey("render_index");
+                var ri = hasRi ? s["render_index"]?.DeepClone() : null;
+                var hasTri = s.ContainsKey("track_render_index");
+                var tri = hasTri ? s["track_render_index"]?.DeepClone() : null;
+                allSegs[s] = (hasRi, ri, hasTri, tri);
+            }
+        }
+        patch.Indexes = allSegs;
+        foreach (var t in TracksArr().OfType<JsonObject>())
+            if (t["segments"] is JsonArray sa)
+                patch.SegLists[t] = [.. sa];
+        patch.HadDuration = Data.ContainsKey("duration");
+        patch.Duration = patch.HadDuration ? Data["duration"]?.DeepClone() : null;
+        return patch;
+    }
+
+    void Apply(Patch patch)
+    {
+        foreach (var (seg, saved) in patch.Segs)
+        {
+            var keys = seg.Select(kv => kv.Key).ToList();
+            foreach (var k in keys) seg.Remove(k);
+            foreach (var (k, v) in saved) seg[k] = v?.DeepClone();
+        }
+        foreach (var (mat, saved) in patch.Mats)
+        {
+            var keys = mat.Select(kv => kv.Key).ToList();
+            foreach (var k in keys) mat.Remove(k);
+            foreach (var (k, v) in saved) mat[k] = v?.DeepClone();
+        }
+        var tracks = TracksArr();
+        var currentTracks = tracks.OfType<JsonObject>().ToList();
+        foreach (var t in currentTracks)
+            if (t["segments"] is JsonArray sa) sa.Clear();
+        foreach (var (t, _) in patch.SegLists)
+            if (t["segments"] is JsonArray sa) sa.Clear();
+        tracks.Clear();
+        foreach (var t in patch.Tracks) tracks.Add(t);
+        foreach (var (t, segs) in patch.SegLists)
+        {
+            var arr = Segments(t);
+            foreach (var s in segs) arr.Add(s);
+        }
+        foreach (var (seg, (hasRi, ri, hasTri, tri)) in patch.Indexes)
+        {
+            if (hasRi) seg["render_index"] = ri?.DeepClone();
+            else seg.Remove("render_index");
+            if (hasTri) seg["track_render_index"] = tri?.DeepClone();
+            else seg.Remove("track_render_index");
+        }
+        if (patch.HadDuration) Data["duration"] = patch.Duration?.DeepClone();
+        else Data.Remove("duration");
+        _locks = [.. patch.Locks];
+        _groups = patch.Groups.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+    }
+
     /// <summary>Run an edit: undoable, rolled back on error, marks the project unsaved.</summary>
     T Run<T>(string? coalesce, Func<T> body)
     {
-        var snap = TakeSnapshot();
+        var now = Stopwatch.GetTimestamp();
+        var canMerge = coalesce is not null && coalesce == _lastKey
+                       && Stopwatch.GetElapsedTime(_lastTicks, now) < TimeSpan.FromSeconds(1.5);
+        var merging = canMerge && _undo.Count > 0 && _undo[^1] is Snapshot;
+
+        var snap = new Snapshot(Data, _locks, _groups);
+        Data = (JsonObject)Data.DeepClone();
+        _locks = [.. _locks];
+        _groups = _groups.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         T result;
         try
         {
@@ -210,10 +304,7 @@ public sealed partial class Editor
             Adopt(snap);
             throw;
         }
-        var now = Stopwatch.GetTimestamp();
-        var merged = coalesce is not null && coalesce == _lastKey
-                     && Stopwatch.GetElapsedTime(_lastTicks, now) < TimeSpan.FromSeconds(1.5);
-        if (!merged)
+        if (!merging)
         {
             _undo.Add(snap);
             if (_undo.Count > UndoLimit) _undo.RemoveRange(0, _undo.Count - UndoLimit);
@@ -227,16 +318,67 @@ public sealed partial class Editor
 
     void Run(string? coalesce, Action body) => Run<object?>(coalesce, () => { body(); return null; });
 
+    T RunSmall<T>(string? coalesce, IReadOnlyCollection<JsonObject> touchedSegs,
+                  IReadOnlyCollection<JsonObject> touchedMats, Func<T> body)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var canMerge = coalesce is not null && coalesce == _lastKey
+                       && Stopwatch.GetElapsedTime(_lastTicks, now) < TimeSpan.FromSeconds(1.5);
+        var merging = false;
+        if (canMerge && _undo.Count > 0 && _undo[^1] is Patch top)
+        {
+            var allInTop = touchedSegs.All(top.Segs.ContainsKey) && touchedMats.All(top.Mats.ContainsKey);
+            merging = allInTop;
+        }
+
+        var patch = Capture(touchedSegs, touchedMats);
+        T result;
+        try
+        {
+            result = body();
+            Tidy();
+        }
+        catch
+        {
+            Apply(patch);
+            throw;
+        }
+        if (!merging)
+        {
+            _undo.Add(patch);
+            if (_undo.Count > UndoLimit) _undo.RemoveRange(0, _undo.Count - UndoLimit);
+        }
+        _lastKey = coalesce;
+        _lastTicks = now;
+        _redo.Clear();
+        Dirty = true;
+        return result;
+    }
+
+    void RunSmall(string? coalesce, IReadOnlyCollection<JsonObject> touchedSegs,
+                  IReadOnlyCollection<JsonObject> touchedMats, Action body) =>
+        RunSmall<object?>(coalesce, touchedSegs, touchedMats, () => { body(); return null; });
+
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
     public void Undo()
     {
         if (_undo.Count == 0) return;
-        _redo.Add(new Snapshot(Data, _locks, _groups));
-        var snap = _undo[^1];
+        var entry = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
-        Adopt(snap);
+        switch (entry)
+        {
+            case Snapshot snap:
+                _redo.Add(new Snapshot(Data, _locks, _groups));
+                Adopt(snap);
+                break;
+            case Patch patch:
+                var inverse = Capture([.. patch.Segs.Keys], [.. patch.Mats.Keys]);
+                Apply(patch);
+                _redo.Add(inverse);
+                break;
+        }
         Dirty = true;
         _lastKey = null;
     }
@@ -244,10 +386,20 @@ public sealed partial class Editor
     public void Redo()
     {
         if (_redo.Count == 0) return;
-        _undo.Add(new Snapshot(Data, _locks, _groups));
-        var snap = _redo[^1];
+        var entry = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
-        Adopt(snap);
+        switch (entry)
+        {
+            case Snapshot snap:
+                _undo.Add(new Snapshot(Data, _locks, _groups));
+                Adopt(snap);
+                break;
+            case Patch patch:
+                var inverse = Capture([.. patch.Segs.Keys], [.. patch.Mats.Keys]);
+                Apply(patch);
+                _undo.Add(inverse);
+                break;
+        }
         Dirty = true;
         _lastKey = null;
     }

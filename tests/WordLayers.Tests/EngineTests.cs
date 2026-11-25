@@ -20,6 +20,8 @@ public static class EngineTests
         ("horizontal_layering", Horizontal),
         ("disable_and_enable", DisableEnable),
         ("undo_redo_restore_every_edit", UndoRedoRestoreEveryEdit),
+        ("mixed_undo_redo_sequence", MixedUndoRedoSequence),
+        ("undo_keeps_other_tracks_numbering", UndoKeepsOtherTracksNumbering),
     ];
 
     static JsonObject Seg(Editor ed, string id) =>
@@ -342,15 +344,6 @@ public static class EngineTests
 
     static void UndoRedoRestoreEveryEdit()
     {
-        string State(Editor ed)
-        {
-            var locks = string.Join(",", ed.Locks.Order(StringComparer.Ordinal));
-            var groups = string.Join(",",
-                ed.Groups.OrderBy(kv => kv.Key, StringComparer.Ordinal)
-                         .Select(kv => kv.Key + ":" + kv.Value.ToJson().ToJsonString()));
-            return Json.Dumps(ed.Data) + "|" + locks + "|" + groups;
-        }
-
         void RoundTrip(Editor ed, string name, Action edit)
         {
             var before = State(ed);
@@ -438,5 +431,149 @@ public static class EngineTests
         var stateBeforeFail = State(ed);
         Check.Throws<EditException>(() => ed.MoveClips(null, -10_000_000, 0), "move before timeline start");
         Check.Equal(stateBeforeFail, State(ed), "rollback on error unchanged");
+    }
+
+    static string State(Editor ed)
+    {
+        var locks = string.Join(",", ed.Locks.Order(StringComparer.Ordinal));
+        var groups = string.Join(",",
+            ed.Groups.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                     .Select(kv => kv.Key + ":" + kv.Value.ToJson().ToJsonString()));
+        return Json.Dumps(ed.Data) + "|" + locks + "|" + groups;
+    }
+
+    static void MixedUndoRedoSequence()
+    {
+        var ed = new Editor(Fixtures.MakeProject("one two three four five six seven eight", 8));
+        var states = new List<string> { State(ed) };
+
+        ed.Split();
+        states.Add(State(ed));
+        var ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        string a = ids[0], b = ids[1], c = ids[2], d = ids[3], e = ids[4], f = ids[5], g = ids[6], h = ids[7];
+
+        ed.NudgePos([a], 0.05, 0.1, "nudge1");
+        states.Add(State(ed));
+
+        ed.SetSettings(Patch("""{"short_max": 5, "group_max": 3}"""));
+        ed.Layer();
+        states.Add(State(ed));
+
+        ed.MoveClips([b], 100_000, 0, "move1");
+        states.Add(State(ed));
+
+        ed.Style([c], Patch("""{"color": "#00FF00", "size": 20}"""));
+        states.Add(State(ed));
+
+        ed.SetText(d, "changed");
+        states.Add(State(ed));
+
+        ed.Lock([e]);
+        states.Add(State(ed));
+
+        ed.ShiftTime([f], 50_000, "shift1");
+        states.Add(State(ed));
+
+        ed.Unlayer();
+        states.Add(State(ed));
+
+        ed.SetVisible([g]);
+        states.Add(State(ed));
+
+        ed.SetTime(h, start: Clip(ed, h).Start + 50_000);
+        states.Add(State(ed));
+
+        ed.Delete([a]);
+        states.Add(State(ed));
+        ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        b = ids.First(id => Clip(ed, id).Text == "two");
+
+        ed.NudgePos([b], 0.05, 0.1, "nudge1");
+        states.Add(State(ed));
+
+        ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        c = ids.First(id => Clip(ed, id).Text == "three");
+        ed.NudgePos([c], 0.05, 0.1, "nudge1");
+        states.Add(State(ed));
+
+        var stateBeforeFail = State(ed);
+        Check.Throws<EditException>(() => ed.MoveClips([b], -10_000_000, 0), "move before timeline start");
+        Check.Equal(stateBeforeFail, State(ed), "failed small edit leaves state unchanged");
+
+        ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        d = ids.First(id => Clip(ed, id).Text == "changed");
+        ed.MoveClips([d], 100_000, 0, "move2");
+        states.Add(State(ed));
+        var afterFirstMove = State(ed);
+        Check.Throws<EditException>(() => ed.MoveClips([d], -10_000_000, 0, "move2"), "coalesced move fails");
+        Check.Equal(afterFirstMove, State(ed), "failed coalesced MoveClips leaves state from first call");
+
+        for (var i = states.Count - 1; i >= 0; i--)
+        {
+            Check.Equal(states[i], State(ed), $"undo to step {i}");
+            if (i > 0) ed.Undo();
+        }
+
+        for (var i = 1; i < states.Count; i++)
+        {
+            ed.Redo();
+            Check.Equal(states[i], State(ed), $"redo to step {i}");
+        }
+    }
+
+    static void UndoKeepsOtherTracksNumbering()
+    {
+        var root = Fixtures.MakeProject("one two three four", 4);
+        var draftPath = Path.Combine(root, Files.DraftName);
+        var draft = (JsonObject)Json.Parse(File.ReadAllText(draftPath))!;
+        var tracks = (JsonArray)draft["tracks"]!;
+        var audioTrack = new JsonObject
+        {
+            ["id"] = "AUD",
+            ["type"] = "audio",
+            ["segments"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "AS1",
+                ["track_render_index"] = Json.Int(tracks.Count)
+            })
+        };
+        tracks.Add(audioTrack);
+        var draftText = Json.Dumps(draft);
+        File.WriteAllText(draftPath, draftText);
+        var timelinesDir = Path.Combine(root, "Timelines");
+        if (Directory.Exists(timelinesDir))
+        {
+            foreach (var subDir in Directory.GetDirectories(timelinesDir))
+            {
+                var mirrorPath = Path.Combine(subDir, Files.DraftName);
+                if (File.Exists(mirrorPath))
+                    File.WriteAllText(mirrorPath, draftText);
+            }
+        }
+
+        var ed = new Editor(root);
+        ed.Split();
+        var ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        string a = ids[0], b = ids[1], c = ids[2], d = ids[3];
+
+        void RoundTrip(string name, Action edit)
+        {
+            var before = State(ed);
+            edit();
+            var after = State(ed);
+            Check.That(before != after, name + " changed something");
+            ed.Undo();
+            Check.Equal(before, State(ed), name + " undo");
+            ed.Redo();
+            Check.Equal(after, State(ed), name + " redo");
+        }
+
+        RoundTrip("MoveClips creates track", () => ed.MoveClips([a], 0, 1));
+        RoundTrip("SetTime to new", () => ed.SetTime(b, trackId: "new"));
+
+        ids = Clips(ed).Select(c => c.Clip.Id).ToList();
+        var track0Clips = Clips(ed).Where(x => x.Track == 0).Select(x => x.Clip.Id).ToList();
+        if (track0Clips.Count > 0)
+            RoundTrip("Delete removes track", () => ed.Delete(track0Clips));
     }
 }
