@@ -702,7 +702,7 @@ public partial class MainWindow : Window
         if (!ok) return false;
         if (outcome.Saved is { } r)
         {
-            Toast($"Saved. A backup of the old files is in {r.Backup}. Open the project in CapCut to see the result.", ToastKind.Ok);
+            Toast("Saved. Your old version was backed up first (Restore brings it back). Open the project in CapCut to see the changes.", ToastKind.Ok);
             return true;
         }
         var err = outcome.Error ?? "";
