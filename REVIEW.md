@@ -183,10 +183,11 @@ opened" row and record the result here.
   first. Backups protect the draft file, not media or other project files.
 - **The window is Windows only.** On a Mac only the `wordlayers` command
   works; a window there would need a different toolkit.
-- **Mac projects are not confirmed in CapCut.** The file name
-  (`draft_info.json`), folder and `Timelines` copies come from real projects
-  made by CapCut 9.4.0 to 10.0.0 for Mac. Whether CapCut for Mac opens an
-  edited project is not yet checked.
+- **Mac projects: split and stacked layering are confirmed in CapCut.** One
+  real project with auto captions opened and displayed correctly in CapCut
+  10.0.0 for Mac. Side-by-side layering is not yet checked there. The file
+  name (`draft_info.json`), folder and `Timelines` copies come from real
+  projects made by CapCut 9.4.0 to 10.0.0 for Mac.
 - **The exe is about 140 MB** because it carries .NET with it. It is not
   code-signed, so Windows SmartScreen may warn on first start.
 - **CapCut is a trademark.** The tool is called Word Layers and mentions
