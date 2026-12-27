@@ -41,7 +41,8 @@ committer, and any push that contains either.
 
 A desktop tool that edits CapCut project files (`draft_content.json`) to make
 word-by-word captions. Windows, CapCut desktop 9.7.1. C# on .NET 10, with a
-WPF window.
+WPF window. On a Mac the draft is `draft_info.json` and there is only a
+command.
 
 - `src/WordLayers.Engine/`: all reading and editing of the draft. No UI
   code. Every edit is a method on `Editor` that goes through `Run` (undo,
@@ -57,6 +58,8 @@ WPF window.
   panels, keys), `TimelineView`, `PreviewView`, `Session` (runs engine calls
   off the UI thread), `Dialogs`, `FontCatalog`. No draft editing here; the
   window only calls `Editor`.
+- `src/WordLayers.Cli/`: the `wordlayers` command (list, show, apply,
+  restore). No draft editing here either; it only calls `Editor` and `Files`.
 - `tests/WordLayers.Tests/`: engine tests, golden tests and a benchmark.
   Run `dotnet run --project tests/WordLayers.Tests` (add `-- --bench` for
   timings).
@@ -75,13 +78,13 @@ WPF window.
   understand.
 - Always back up before writing to a project. Never write while skipping the
   backup.
-- Never commit a real `draft_content.json`. It contains device identifiers
+- Never commit a real `draft_content.json` or `draft_info.json`. It contains device identifiers
   and local paths. Tests build their own draft.
 - If a change is meant to alter the written output, edit the expected
   results in the golden fixtures by hand and say why. Otherwise they must
   still pass unchanged.
-- Close CapCut before running the tests. The restore test fails while
-  CapCut is open.
+- The tests replace the check for an open CapCut, so it can stay open while
+  they run.
 - Run `dotnet run --project tests/WordLayers.Tests` before every commit.
 - Commit messages: short, imperative, plain. Example: `Fix overlap when
   unlayering a locked clip`.

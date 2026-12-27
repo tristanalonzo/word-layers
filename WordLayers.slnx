@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/WordLayers.Engine/WordLayers.Engine.csproj" />
     <Project Path="src/WordLayers.App/WordLayers.App.csproj" />
+    <Project Path="src/WordLayers.Cli/WordLayers.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/WordLayers.Tests/WordLayers.Tests.csproj" />

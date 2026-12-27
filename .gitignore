@@ -1,6 +1,7 @@
 _wordlayers_backups/
 _wordlayers_state.json
 draft_content.json
+draft_info.json
 bin/
 obj/
 publish/

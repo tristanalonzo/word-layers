@@ -7,6 +7,7 @@ using WordLayers.Tests;
 
 var home = Directory.CreateTempSubdirectory("wl-home-").FullName;
 Files.SettingsFile = Path.Combine(home, ".capcut_word_layers.json");  // keep settings out of the real home
+Files.CapCutRunning = () => false;                                    // do not depend on the real app
 
 if (args.Contains("--bench"))
 {
