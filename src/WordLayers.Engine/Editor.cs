@@ -25,7 +25,7 @@ public sealed class Group
 }
 
 /// <summary>
-/// Reads a CapCut desktop project (draft_content.json), edits its text clips and
+/// Reads a CapCut desktop project (draft_content.json, or draft_info.json on a Mac), edits its text clips and
 /// writes it back. No UI code lives here.
 ///
 /// Times are microseconds. Positions are CapCut "transform" units: x is in half
@@ -88,7 +88,7 @@ public sealed partial class Editor
         Settings = settings?.Clone() ?? Files.LoadSettings();
         var docs = Files.LoadDocuments(Project);
         if (docs.Count == 0)
-            throw new EditException("No readable draft_content.json in this folder. " +
+            throw new EditException($"No readable {Files.DraftNameIn(Project)} in this folder. " +
                                     "The project may be encrypted by this CapCut version.");
         DocLabels = docs.Select(d => d.Label).ToList();
         DocIndex = Math.Max(0, Math.Min(docIndex, docs.Count - 1));

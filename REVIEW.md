@@ -181,8 +181,13 @@ opened" row and record the result here.
   bypass CapCut's export rules.
 - **Client work:** always try a new feature on a duplicate of the project
   first. Backups protect the draft file, not media or other project files.
-- **Windows only.** WPF, the project folder location and the process check
-  are Windows-specific. macOS would need a different window toolkit.
+- **The window is Windows only.** On a Mac only the `wordlayers` command
+  works; a window there would need a different toolkit.
+- **Mac projects: split and stacked layering are confirmed in CapCut.** One
+  real project with auto captions opened and displayed correctly in CapCut
+  10.0.0 for Mac. Side-by-side layering is not yet checked there. The file
+  name (`draft_info.json`), folder and `Timelines` copies come from real
+  projects made by CapCut 9.4.0 to 10.0.0 for Mac.
 - **The exe is about 140 MB** because it carries .NET with it. It is not
   code-signed, so Windows SmartScreen may warn on first start.
 - **CapCut is a trademark.** The tool is called Word Layers and mentions

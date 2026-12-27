@@ -22,6 +22,8 @@ public static class EngineTests
         ("undo_redo_restore_every_edit", UndoRedoRestoreEveryEdit),
         ("mixed_undo_redo_sequence", MixedUndoRedoSequence),
         ("undo_keeps_other_tracks_numbering", UndoKeepsOtherTracksNumbering),
+        ("mac_project_files", MacProjectFiles),
+        ("open_capcut_blocks_save_and_restore", OpenCapCutBlocksSaveAndRestore),
     ];
 
     static JsonObject Seg(Editor ed, string id) =>
@@ -262,6 +264,47 @@ public static class EngineTests
         Files.RestoreLatestBackup(root);
         Check.Equal(original, File.ReadAllText(Path.Combine(root, Files.DraftName)), "restored");
         Check.Equal(0, new Editor(root).Locks.Count, "state restored");
+    }
+
+    /// <summary>A Mac project with old Windows files next to the Mac ones: only the Mac files are used.</summary>
+    static void MacProjectFiles()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var root = Fixtures.MakeProject("one two three");
+        var timeline = Path.Combine(root, "Timelines", "t1");
+        foreach (var dir in new[] { root, timeline })
+        {
+            File.Copy(Path.Combine(dir, Files.DraftName), Path.Combine(dir, Files.MacDraftName));
+            File.WriteAllText(Path.Combine(dir, Files.DraftName), "old");
+        }
+        var original = File.ReadAllText(Path.Combine(root, Files.MacDraftName));
+        var ed = new Editor(root);
+        ed.Split();
+        Check.Equal(2, ed.Save().Files, "main file and its timeline copy");
+        var main = File.ReadAllText(Path.Combine(root, Files.MacDraftName));
+        Check.That(main != original && main == File.ReadAllText(Path.Combine(timeline, Files.MacDraftName)), "Mac files written");
+        Check.Equal("old", File.ReadAllText(Path.Combine(root, Files.DraftName)), "Windows file left alone");
+        Check.Equal(3, Clips(new Editor(root)).Count, "reads back");
+        Files.RestoreLatestBackup(root);
+        Check.Equal(original, File.ReadAllText(Path.Combine(root, Files.MacDraftName)), "restored");
+        Check.Equal(original, File.ReadAllText(Path.Combine(timeline, Files.MacDraftName)), "timeline copy restored");
+    }
+
+    static void OpenCapCutBlocksSaveAndRestore()
+    {
+        var root = Fixtures.MakeProject("one two three");
+        var original = File.ReadAllText(Path.Combine(root, Files.DraftName));
+        var ed = new Editor(root);
+        ed.Split();
+        Files.CapCutRunning = () => true;
+        try
+        {
+            Check.Throws<EditException>(() => ed.Save(), "save refused");
+            Check.Throws<EditException>(() => Files.RestoreLatestBackup(root), "restore refused");
+        }
+        finally { Files.CapCutRunning = () => false; }
+        Check.Equal(original, File.ReadAllText(Path.Combine(root, Files.DraftName)), "nothing written");
+        Check.That(!Directory.Exists(Path.Combine(root, Files.BackupDir)), "no backup made");
     }
 
     static void PyFloat()

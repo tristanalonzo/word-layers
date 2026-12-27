@@ -19,7 +19,12 @@ public sealed class DraftDocument
 /// <summary>Project folders, settings file, loading drafts, backups.</summary>
 public static class Files
 {
+    /// <summary>The draft file CapCut for Windows reads and writes.</summary>
     public const string DraftName = "draft_content.json";
+
+    /// <summary>The draft file CapCut for Mac reads and writes. Seen in 9.4.0 to 10.0.0 projects.</summary>
+    public const string MacDraftName = "draft_info.json";
+
     public const string BackupDir = "_wordlayers_backups";
     public const string StateName = "_wordlayers_state.json";
 
@@ -31,8 +36,21 @@ public static class Files
 
     // ------------------------------------------------------------ projects
 
+    /// <summary>
+    /// The draft file name to use for a project. On a Mac the Mac name wins: a project
+    /// made on Windows and opened on a Mac can still hold old Windows files.
+    /// </summary>
+    public static string DraftNameIn(string project) =>
+        OperatingSystem.IsMacOS() && File.Exists(Path.Combine(project, MacDraftName)) ? MacDraftName : DraftName;
+
     public static string? DraftsRoot()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            var mac = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                                   "Movies", "CapCut", "User Data", "Projects", "com.lveditor.draft");
+            return Directory.Exists(mac) ? mac : null;
+        }
         var local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (string.IsNullOrEmpty(local)) return null;
         var p = Path.Combine(local, "CapCut", "User Data", "Projects", "com.lveditor.draft");
@@ -46,7 +64,7 @@ public static class Files
         var found = new List<ProjectInfo>();
         foreach (var dir in Directory.EnumerateDirectories(root))
         {
-            var f = Path.Combine(dir, DraftName);
+            var f = Path.Combine(dir, DraftNameIn(dir));
             if (File.Exists(f)) found.Add(new ProjectInfo(Path.GetFileName(dir), dir, File.GetLastWriteTime(f)));
         }
         return found.OrderByDescending(p => p.Modified).Take(limit).ToList();
@@ -55,18 +73,22 @@ public static class Files
     public static List<string> FindDraftFiles(string project)
     {
         var files = new List<string>();
-        var main = Path.Combine(project, DraftName);
+        var name = DraftNameIn(project);
+        var main = Path.Combine(project, name);
         if (File.Exists(main)) files.Add(main);
         var timelines = Path.Combine(project, "Timelines");
         if (Directory.Exists(timelines))
-            files.AddRange(Directory.EnumerateFiles(timelines, DraftName, SearchOption.AllDirectories)
+            files.AddRange(Directory.EnumerateFiles(timelines, name, SearchOption.AllDirectories)
                                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
         return files;
     }
 
-    public static bool CapCutRunning()
+    /// <summary>Tells whether CapCut is open. Tests replace it so they do not depend on the real app.</summary>
+    public static Func<bool> CapCutRunning { get; set; } = FindCapCut;
+
+    static bool FindCapCut()
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return false;
         try
         {
             var procs = Process.GetProcessesByName("CapCut");

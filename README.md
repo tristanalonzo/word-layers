@@ -7,6 +7,9 @@ and gives you a timeline you can edit by hand.
 Built and tested against CapCut desktop 9.7.1 on Windows. CapCut's project
 format is undocumented, so other versions may behave differently.
 
+On a Mac there is no window yet, only a command that splits and layers. See
+[On a Mac](#on-a-mac).
+
 This is an unofficial tool. It is not affiliated with or endorsed by CapCut
 or Bytedance.
 
@@ -20,6 +23,28 @@ Every save first copies the project files into `_wordlayers_backups` inside
 the project folder. **Restore backup** puts the newest copy back.
 
 If you close the window with unsaved changes, it asks whether to save.
+
+## On a Mac
+
+The `wordlayers` command does the split and layer steps. Fine-tune the result
+in CapCut. It needs the .NET 10 SDK to build (`brew install dotnet@10`):
+
+    dotnet publish src/WordLayers.Cli -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -o publish
+
+Quit CapCut before `apply` or `restore`. Try it on a duplicate of the project
+first.
+
+| Command | Effect |
+| --- | --- |
+| `publish/wordlayers list` | Lists your CapCut projects |
+| `publish/wordlayers show "My project"` | Numbers the text clips in a project |
+| `publish/wordlayers apply "My project"` | Backs up, splits into words, layers short words, saves |
+| `publish/wordlayers restore "My project"` | Puts the newest backup back |
+
+`apply` changes every text clip unless you name some with `--clips 1-5,8`.
+Text made with a CapCut text template is skipped; only plain text and captions
+can be split. Add `--dry-run` to see what would change without saving. Run
+`publish/wordlayers help` for all options.
 
 ## What it does
 
@@ -60,13 +85,14 @@ section of the side panel lists every key.
 
 ## Development
 
-Needs the .NET 10 SDK on Windows. No other packages.
+Needs the .NET 10 SDK. No other packages. The window builds and runs on
+Windows only; the engine, the tests and the command also work on a Mac.
 
 Run the window from source:
 
     dotnet run --project src/WordLayers.App
 
-Run the tests (close CapCut first):
+Run the tests:
 
     dotnet run --project tests/WordLayers.Tests
 
